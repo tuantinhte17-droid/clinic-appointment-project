@@ -5,7 +5,7 @@ def test_race_condition_prevention(client, patient_token, patient2_token):
     Chỉ duy nhất 1 request được 201, request còn lại phải bị 409 (slot_locked hoặc appointment_conflict).
     """
     payload = {'doctor_id': 3,
-               'date': "2026-10-27",
+               'date': "2029-10-27",
                'time': '10:30',
                'reason': "Test concurrency lock"
                }

@@ -40,14 +40,20 @@ def get_db():
     return g.db
 
 def close_db(e=None):
-    """Trả connection về pool khi kết thúc request"""
+    """Trả connection về pool khi kết thúc request.
+    Luôn rollback trước để connection không bị kẹt ở trạng thái
+    'idle in transaction' hoặc 'current transaction is aborted'."""
     db = g.pop('db', None)
     if db is not None:
         try:
-            pool = get_pool()
-            pool.putconn(db)
+            db.rollback()
         except Exception:
             pass
+        finally:
+            try:
+                get_pool().putconn(db)
+            except Exception:
+                pass
 
 def query_db(query, args=(), one=False):
     """
@@ -58,9 +64,14 @@ def query_db(query, args=(), one=False):
     db = get_db()
     pg_query = query.replace('?', '%s')
     cur = db.cursor()
-    cur.execute(pg_query, args)
-    rv = cur.fetchall()
-    cur.close()
+    try:
+        cur.execute(pg_query, args)
+        rv = cur.fetchall()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        cur.close()
 
     results = []
     for r in rv:
@@ -88,22 +99,24 @@ def execute_db(query, args=(), commit=True):
         pg_query += ' RETURNING id'
 
     cur = db.cursor()
-    cur.execute(pg_query, args)
-    
-    last_id = None
-    if is_insert:
-        try:
+    try:
+        cur.execute(pg_query, args)
+
+        last_id = None
+        if is_insert:
             row = cur.fetchone()
             if row and 'id' in row:
                 last_id = row['id']
-        except Exception:
-            pass
 
-    row_count = cur.rowcount
-    if commit:
-        db.commit()
-    cur.close()
-    return last_id, row_count
+        row_count = cur.rowcount
+        if commit:
+            db.commit()
+        return last_id, row_count
+    except Exception:
+        db.rollback()   # xoá trạng thái "transaction is aborted"
+        raise           # ném lỗi lại cho nơi gọi xử lý
+    finally:
+        cur.close()
 
 def init_db():
     """Khởi tạo schema từ file database/schema_pg.sql"""
