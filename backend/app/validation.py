@@ -175,7 +175,7 @@ def validate_status_update(data):
     allowed_statuses = {'PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED'}
     if not status:
         errors['status'] = "Status is required."
-    elif status not in allowed_statuses:
+    elif not isinstance(status, str) or status.upper() not in allowed_statuses:
         errors['status'] = f"Status must be one of: {', '.join(sorted(allowed_statuses))}."
 
     return errors

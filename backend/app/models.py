@@ -144,6 +144,7 @@ class Appointment:
         sql = """
             SELECT 
                 a.id, a.patient_id, a.doctor_id, a.date, a.time, a.reason, a.status, a.created_at,
+                a.diagnosis, a.prescription,
                 p.full_name AS patient_name, p.email AS patient_email,
                 u_doc.full_name AS doctor_name, u_doc.email AS doctor_email,
                 d.phone AS doctor_phone,
@@ -180,6 +181,7 @@ class Appointment:
         sql = """
             SELECT 
                 a.id, a.patient_id, a.doctor_id, a.date, a.time, a.reason, a.status, a.created_at,
+                a.diagnosis, a.prescription,
                 p.full_name AS patient_name, p.email AS patient_email
             FROM appointments a
             JOIN users p ON a.patient_id = p.id
@@ -213,24 +215,66 @@ class Appointment:
         return row_count > 0
 
     @staticmethod
+    def confirm_after_payment(appointment_id, commit=True):
+        """Chỉ xác nhận lịch đang PENDING (không "hồi sinh" lịch đã huỷ / đã khám)."""
+        _, row_count = execute_db(
+            "UPDATE appointments SET status = 'CONFIRMED' WHERE id = ? AND status = 'PENDING'",
+            (appointment_id,),
+            commit=commit
+        )
+        return row_count > 0
+
+    @staticmethod
     def delete(appointment_id):
         _, row_count = execute_db("DELETE FROM appointments WHERE id = ?", (appointment_id,))
         return row_count > 0
 
-class PaymentTransaction:
-    @staticmethod
-    def find_by_sepay_id(sepay_transaction_id):
-        sql = "SELECT * FROM payment_transactions WHERE sepay_transaction_id = ? "
-        return query_db(sql, (str(sepay_transaction_id),), one = True)
+class PaymentOrder:
+    """Mỗi lần bệnh nhân bấm "Thanh toán" tạo 1 đơn với vnp_TxnRef riêng."""
 
     @staticmethod
-    def create(appointment_id, sepay_transaction_id, amount, transfer_type="in", content ="", gateway=""):
-        sql = """
-            INSERT INTO payment_transactions (appointment_id, sepay_transaction_id, amount, transfer_type, content, gateway)
-            VALUES (?, ?, ?, ?, ?, ?)
-        """
-        last_id, row_count = execute_db(sql, (appointment_id, str(sepay_transaction_id), amount, transfer_type, content, gateway))
+    def create(txn_ref, appointment_id, amount):
+        last_id, _ = execute_db(
+            "INSERT INTO payment_orders (txn_ref, appointment_id, amount) VALUES (?, ?, ?)",
+            (txn_ref, appointment_id, amount)
+        )
         return last_id
 
+    @staticmethod
+    def find_by_txn_ref(txn_ref):
+        return query_db("SELECT * FROM payment_orders WHERE txn_ref = ?", (str(txn_ref),), one=True)
+
+    @staticmethod
+    def mark(txn_ref, new_status, commit=True):
+        """Chỉ chuyển đơn đang PENDING (nguyên tử) -> trả False nếu đơn đã được xử lý trước đó."""
+        _, row_count = execute_db(
+            "UPDATE payment_orders SET status = ? WHERE txn_ref = ? AND status = 'PENDING'",
+            (new_status, str(txn_ref)),
+            commit=commit
+        )
+        return row_count > 0
 
 
+class PaymentTransaction:
+    @staticmethod
+    def find_by_provider_id(provider_transaction_id):
+        sql = "SELECT * FROM payment_transactions WHERE provider_transaction_id = ?"
+        return query_db(sql, (str(provider_transaction_id),), one=True)
+
+    @staticmethod
+    def create(appointment_id, provider_transaction_id, txn_ref, amount,
+               bank_code="", content="", provider="VNPAY", commit=True):
+        """UNIQUE(provider_transaction_id) + ON CONFLICT DO NOTHING: ghi trùng sẽ bị bỏ qua, trả None."""
+        sql = """
+            INSERT INTO payment_transactions
+                (appointment_id, provider, provider_transaction_id, txn_ref, amount, bank_code, content)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (provider_transaction_id) DO NOTHING
+            RETURNING id
+        """
+        last_id, _ = execute_db(
+            sql,
+            (appointment_id, provider, str(provider_transaction_id), txn_ref, amount, bank_code, content),
+            commit=commit
+        )
+        return last_id
