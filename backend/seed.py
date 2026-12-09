@@ -1,14 +1,24 @@
-from dotenv import load_dotenv
-load_dotenv()
+"""Tạo / nâng cấp schema rồi nạp dữ liệu mẫu:  python seed.py"""
+from urllib.parse import urlsplit
 
-from app.database import init_db, seed_db, get_db_url
+from app.config import get_settings
+from app.database import init_db, seed_db
 
-print(f"Connecting to PostgreSQL: {get_db_url()}")
 
-print("Initializing Schema (PostgreSQL)...")
-init_db()
-print("✓ Schema initialized.")
+def _safe_db_label(url: str) -> str:
+    """host:port/dbname – không in user / mật khẩu ra màn hình."""
+    parts = urlsplit(url)
+    port = f":{parts.port}" if parts.port else ''
+    return f"{parts.hostname}{port}{parts.path}"
 
-print("Seeding Initial Data (PostgreSQL)...")
-seed_db()
-print("✓ Data seeded successfully.")
+
+if __name__ == '__main__':
+    print(f"Connecting to PostgreSQL: {_safe_db_label(get_settings().DATABASE_URL)}")
+
+    print("Initializing Schema (PostgreSQL)...")
+    init_db()
+    print("✓ Schema initialized.")
+
+    print("Seeding Initial Data (PostgreSQL)...")
+    seed_db()
+    print("✓ Data seeded successfully.")
