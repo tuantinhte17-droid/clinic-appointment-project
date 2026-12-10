@@ -1,11 +1,21 @@
-from flask_socketio import join_room
-from .extensions import socket_io, user_room
+import socketio
 from .auth import decode_token
+from .extensions import user_room
 
-@socket_io.on('connect')
-def handle_connect(auth=None):
-    token = (auth or {}).get('token') if isinstance(auth, dict) else None
-    payload = decode_token(token) if token else None
-    if not payload or not payload.get('user_id'):
-        return False
-    join_room(user_room(payload['user_id']))
+def create_socket_server(cors_origins: list[str]) -> socketio.AsyncServer:
+    sio = socketio.AsyncServer(
+        async_mode='asgi',
+        cors_allowed_origins=cors_origins,
+        logger=False,
+        engineio_logger=False )
+
+    @sio.event
+    async def connect(sid, environ, auth=None):
+        token = auth.get('token') if isinstance(auth, dict) else None
+        payload = decode_token(token) if isinstance(token, str) and token else None
+        if not payload:
+            raise socketio.exceptions.ConnectionRefusedError('unauthorized')
+        await sio.save_session(sid, {'user_id': payload['user_id'], 'role': payload['role']})
+        await sio.enter_room(sid, user_room(payload['user_id']))
+
+    return sio

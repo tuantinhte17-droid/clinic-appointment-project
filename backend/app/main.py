@@ -1,12 +1,15 @@
 from contextlib import asynccontextmanager
 
+import socketio
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
 from .database import close_pool, init_pool
 from .errors import register_error_handlers
+from .realtime import set_server
 from .routes import router as api_router
+from .sockets import create_socket_server
 
 
 def create_app(database_url: str | None = None, manage_pool: bool = True) -> FastAPI:
@@ -43,4 +46,14 @@ def create_app(database_url: str | None = None, manage_pool: bool = True) -> Fas
     app.include_router(api_router, prefix='/api')
     return app
 
-app = create_app()
+
+def create_asgi_app(database_url: str | None = None, manage_pool: bool = True) -> socketio.ASGIApp:
+    """Gộp Socket.IO vào trước FastAPI: /socket.io/* do Socket.IO xử lý, còn lại đi vào FastAPI
+    (kể cả sự kiện khởi động/tắt -> pool database vẫn được mở/đóng như cũ)."""
+    sio = create_socket_server(get_settings().cors_origins)
+    set_server(sio)
+    return socketio.ASGIApp(sio, other_asgi_app=create_app(database_url, manage_pool),
+                            socketio_path='socket.io')
+
+
+app = create_asgi_app()
