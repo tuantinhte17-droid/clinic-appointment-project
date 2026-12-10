@@ -33,7 +33,7 @@ def app():
         if _is_dedicated_test_db(test_db_url):
             # Reset để mỗi test chạy trên dữ liệu seed sạch (test lặp lại không bị 409)
             execute_db(
-                "TRUNCATE payment_transactions, appointments, doctors, users, specialties "
+                "TRUNCATE payment_transactions, payment_orders, appointments, doctors, users, specialties "
                 "RESTART IDENTITY CASCADE"
             )
         seed_db()

@@ -21,6 +21,7 @@ class RedisLock:
         self.key = key
         self.timeout = timeout
         self.token = str(uuid.uuid4())
+        self.bypassed = False  # True khi Redis lỗi và lock được bỏ qua (DB unique index vẫn chặn trùng)
 
     def acquire(self) -> bool:
         """
@@ -32,11 +33,14 @@ class RedisLock:
             return bool(redis_client.set(self.key, self.token, nx =True, ex=self.timeout))
 
         except Exception as e:
-          print(f"[Redis Lock Error] {e}")
-          return False
+          print(f"[Redis Lock Warning - Bypass to DB]: {e}")
+          self.bypassed=True
+          return True
 
     def release(self):
         """Giải phóng lock qua Lua Script"""
+        if self.bypassed:
+            return  # không giữ lock nào trên Redis -> không cần gọi Redis lần nữa
         try:
             redis_client.eval(RELEASE_LOCK_LUA,1, self.key, self.token)
         except Exception as e:

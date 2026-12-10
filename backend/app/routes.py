@@ -32,6 +32,12 @@ def parse_appt_datetime(date_str, time_str):
     except (TypeError, ValueError):
         return None
 
+def notify_doctor(doctor_id, event, payload):
+    """Gửi socket event tới room riêng của bác sĩ (theo doctors.id)."""
+    doctor = Doctor.find_by_id(doctor_id)
+    if doctor:
+        socket_io.emit(event, payload, to=user_room(doctor['user_id']))
+
 def status_changed_response():
     return error_response(
         "status_changed",
@@ -70,12 +76,16 @@ def register():
         return error_response("email_exists", "This email address is already registered.", status_code=409)
 
     pwd_hash = hash_password(data['password'])
-    user_id = User.create(
-        full_name=data['full_name'].strip(),
-        email=email,
-        password_hash=pwd_hash,
-        role='PATIENT'
-    )
+    try:
+        user_id = User.create(
+            full_name=data['full_name'].strip(),
+            email=email,
+            password_hash=pwd_hash,
+            role='PATIENT'
+        )
+    except pg_errors.UniqueViolation:
+        # 2 request đăng ký cùng email đến cùng lúc: request sau bị UNIQUE(email) chặn
+        return error_response("email_exists", "This email address is already registered.", status_code=409)
 
     created_user = User.find_by_id(user_id)
     return jsonify({
@@ -223,6 +233,13 @@ def cancel_appointment(current_user, appointment_id):
     # Huỷ mềm: giữ bản ghi + lịch sử thanh toán (không DELETE)
     if not Appointment.cancel(appointment_id):
        return status_changed_response()
+
+    # Báo cho bác sĩ: bệnh nhân vừa huỷ lịch
+    notify_doctor(appt['doctor_id'], 'appointment_changed', {
+        'appointment_id': appointment_id,
+        'action': 'cancelled',
+        'status': 'CANCELLED'
+    })
     return "", 204
 
 @api_bp.patch('/appointments/<int:appointment_id>')
@@ -297,6 +314,13 @@ def edit_appointment(current_user, appointment_id):
             return status_changed_response()
 
     updated_appt = Appointment.find_by_id(appointment_id)
+
+    # Báo cho bác sĩ: lịch bị sửa (nếu đổi bác sĩ thì báo cả bác sĩ cũ lẫn mới)
+    event = {'appointment_id': appointment_id, 'action': 'updated', 'status': updated_appt['status']}
+    notify_doctor(new_doctor_id, 'appointment_changed', event)
+    if new_doctor_id != appt['doctor_id']:
+        notify_doctor(appt['doctor_id'], 'appointment_changed', {**event, 'action': 'reassigned'})
+
     return jsonify({
         "message": "Appointment updated successfully.",
         "appointment": updated_appt
@@ -414,19 +438,23 @@ def create_doctor(current_user):
         return error_response("not_found", "Specialty not found.", status_code=404)
 
     pwd_hash = hash_password(data['password'])
-    user_id = User.create(
-        full_name=data['full_name'].strip(),
-        email=email,
-        password_hash=pwd_hash,
-        role='DOCTOR'
-    )
+    try:
+        user_id = User.create(
+            full_name=data['full_name'].strip(),
+            email=email,
+            password_hash=pwd_hash,
+            role='DOCTOR'
+        )
+    except pg_errors.UniqueViolation:
+        return error_response("email_exists", "A user with this email address already exists.", status_code=409)
 
+    # str(... or '') / int(... or 0): chấp nhận null hoặc số mà không gây lỗi 500
     doctor_id = Doctor.create(
         user_id=user_id,
         specialty_id=specialty_id,
-        phone=data.get('phone', '').strip(),
-        experience=int(data.get('experience', 0)),
-        description=data.get('description', '').strip(),
+        phone=str(data.get('phone') or '').strip(),
+        experience=int(data.get('experience') or 0),
+        description=str(data.get('description') or '').strip(),
         available=1
     )
 
