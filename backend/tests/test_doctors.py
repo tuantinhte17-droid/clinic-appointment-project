@@ -4,7 +4,7 @@
 def test_get_doctors_list_success(client):
     res = client.get('/api/doctors')
     assert res.status_code == 200
-    doctors = res.get_json()
+    doctors = res.json()
     assert isinstance(doctors, list)
     assert len(doctors) >= 3
     # Check fields joined from users and specialties
@@ -17,7 +17,7 @@ def test_get_doctors_list_success(client):
 def test_get_doctor_detail_success(client):
     res = client.get('/api/doctors/1')
     assert res.status_code == 200
-    doc = res.get_json()
+    doc = res.json()
     assert doc['id'] == 1
     assert 'full_name' in doc
     assert 'specialty_name' in doc
@@ -26,6 +26,6 @@ def test_get_doctor_detail_success(client):
 def test_get_doctor_detail_not_found(client):
     res = client.get('/api/doctors/99999')
     assert res.status_code == 404
-    data = res.get_json()
+    data = res.json()
     assert 'error' in data
     assert data['error']['code'] == 'not_found'

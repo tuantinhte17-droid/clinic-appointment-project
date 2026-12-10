@@ -1,19 +1,18 @@
-from flask_socketio import SocketIO
-import os
+from functools import lru_cache
+
 import redis
 
-# cors_allowed_origins được cấu hình trong create_app() theo env CORS_ORIGINS
-socket_io = SocketIO(async_mode="threading")
-REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-# Timeout ngắn: Redis chết/không kết nối được thì báo lỗi ngay (lock sẽ bypass xuống DB)
-# thay vì treo request chờ TCP timeout của hệ điều hành.
-redis_client = redis.from_url(
-    REDIS_URL,
-    decode_responses=True,
-    socket_connect_timeout=2,
-    socket_timeout=2,
-)
+from .config import get_settings
+
+
+@lru_cache
+def get_redis() -> redis.Redis:
+    return redis.from_url(
+        get_settings().REDIS_URL,
+        decode_responses=True,
+        socket_connect_timeout=2,
+        socket_timeout=2,
+    )
 
 def user_room(user_id) -> str:
-    """Room riêng của từng user: chỉ user đó nhận được event của mình."""
     return f"user:{user_id}"

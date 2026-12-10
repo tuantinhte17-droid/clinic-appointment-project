@@ -22,7 +22,7 @@ def test_race_condition_prevention(client, patient_token, patient2_token):
         for f in concurrent.futures.as_completed(futures):
           results.append(f.result())
     status_codes = [res.status_code for res in results]
-    responses = [res.get_json() for res in results]
+    responses = [res.json() for res in results]
     print(f"\n[DEBUG] Status codes: {status_codes}")
     print(f"[DEBUG] Responses: {responses}")
 

@@ -1,18 +1,15 @@
-import os
-from dotenv import load_dotenv
-from app import create_app
-from app.extensions import socket_io
+"""Chạy server dev: python run.py  (tương đương: uvicorn app.main:app --port 5005)"""
+import uvicorn
 
-load_dotenv()
-app = create_app()
+from app.config import get_settings
+
 if __name__ == '__main__':
-    host = os.environ.get("HOST", '0.0.0.0')
-    port = int(os.environ.get('PORT', 5005))
-    debug = os.environ.get('FLASK_DEBUG', 'False').lower() == 'true'
+    settings = get_settings()
     print("==================================================")
-    print(" Clinic Appointment System - Flask Server")
-    print(f" Server running at: http://localhost:{port}")
-    print(f" API Health check: http://localhost:{port}/api/health")
+    print(" Clinic Appointment System - FastAPI Server")
+    print(f" Server running at: http://localhost:{settings.PORT}")
+    print(f" API docs:          http://localhost:{settings.PORT}/docs")
+    print(f" Health check:      http://localhost:{settings.PORT}/api/health")
     print("==================================================")
-    socket_io.run(app, host=host, port=port, debug=debug, use_reloader=False)
-
+    # 1 worker: Socket.IO (Giai đoạn 5) giữ room trong bộ nhớ của tiến trình
+    uvicorn.run('app.main:app', host=settings.HOST, port=settings.PORT, reload=settings.DEBUG)
