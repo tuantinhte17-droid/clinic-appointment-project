@@ -292,12 +292,12 @@ def test_delete_doctor_with_payment_is_blocked(client, app, admin_token, patient
 
     with app.app_context():
         execute_db("""INSERT INTO payment_transactions
-                      (appointment_id, sepay_transaction_id, amount, transfer_type)
-                      VALUES (?, 'TX-RESTRICT-1', 50000, 'in')""", (appt_id,))
+                      (appointment_id, provider_transaction_id, amount)
+                      VALUES (?, 'TX-RESTRICT-1', 50000)""", (appt_id,))
 
     res = client.delete('/api/admin/doctors/3', headers={'Authorization': f'Bearer {admin_token}'})
     assert res.status_code == 409
 
     with app.app_context():
-        assert query_db("SELECT id FROM payment_transactions WHERE sepay_transaction_id='TX-RESTRICT-1'", one=True)
+        assert query_db("SELECT id FROM payment_transactions WHERE provider_transaction_id='TX-RESTRICT-1'", one=True)
 

@@ -1,22 +1,36 @@
-blinker==1.9.0
-click==8.5.1
-Flask==3.1.3
-flask-cors==6.0.5
-Flask-SocketIO==5.7.2
+# ---- Web framework (FastAPI) ----
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+
+# ---- Realtime (Socket.IO, dùng chung cho Flask hiện tại và ASGI sau này) ----
 python-socketio==5.18.1
 python-engineio==4.15.1
 simple-websocket==1.1.0
+
+# ---- Database / cache / bảo mật ----
+psycopg2-binary==2.9.13
 redis==8.2.0
-Flask-JWT-Extended==4.7.4
-Flask-SQLAlchemy==3.1.1
+PyJWT==2.15.1
+# Giữ Werkzeug để verify hash mật khẩu dạng "scrypt:..." trong seed (werkzeug.security)
+Werkzeug==3.1.9
+python-dotenv==1.2.4
+typing_extensions==4.16.0
+
+# ---- Test ----
+pytest==9.2.0
+httpx==0.29.0
+
+# ---- Flask (TẠM GIỮ) ----
+# routes.py / payment.py / sockets.py và bộ test vẫn chạy trên Flask cho tới Giai đoạn 4.
+# Xoá cả khối này khi đã chuyển xong route sang FastAPI.
+Flask==3.1.3
+flask-cors==6.0.5
+Flask-SocketIO==5.7.2
+blinker==1.9.0
+click==8.5.1
 itsdangerous==2.2.0
 Jinja2==3.1.6
 MarkupSafe==3.0.4
-PyJWT==2.15.1
-python-dotenv==1.2.4
-SQLAlchemy==2.1.9
-typing_extensions==4.16.0
-Werkzeug==3.1.9
 gunicorn==21.2.0
-psycopg2-binary
-pytest==9.2.0
