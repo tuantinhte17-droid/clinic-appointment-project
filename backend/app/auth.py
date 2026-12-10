@@ -1,16 +1,3 @@
-"""
-Xác thực (JWT) và phân quyền theo vai trò – dạng dependency của FastAPI.
-
-Bản Flask dùng decorator:            Bản FastAPI dùng dependency:
-
-    @token_required                      def my_appts(user: PatientUser): ...
-    @role_required('PATIENT')            def any_user(user: CurrentUserDep): ...
-    def my_appts(current_user): ...      def staff(user = Depends(require_role('DOCTOR', 'ADMIN'))): ...
-
-Giữ nguyên hợp đồng lỗi của bản Flask:
-    thiếu / sai định dạng / token hỏng-hết hạn -> 401 unauthorized
-    sai vai trò                                 -> 403 forbidden
-"""
 import datetime
 from dataclasses import dataclass
 from typing import Annotated, Any, Callable
@@ -30,13 +17,9 @@ MISSING_TOKEN_MESSAGE = 'Authentication token is required.'
 BAD_HEADER_MESSAGE = 'Authorization header must be in format: Bearer <token>'
 INVALID_TOKEN_MESSAGE = 'Invalid or expired authentication token.'
 
-
-# ---------------------------------------------------------------------------
 # Mật khẩu (werkzeug: giữ tương thích hash "scrypt:..." đã có trong DB / seed)
-# ---------------------------------------------------------------------------
 def hash_password(password: str) -> str:
     return generate_password_hash(password)
-
 
 def verify_password(stored_hash: str | None, password: Any) -> bool:
     if not stored_hash or not password or not isinstance(password, str):
@@ -86,8 +69,6 @@ class CurrentUser:
     user_id: int
     role: str
 
-# auto_error=False: tự xử lý lỗi để giữ đúng câu thông báo cũ.
-# Khai báo scheme này giúp trang /docs có nút "Authorize" (Bearer token).
 _bearer_scheme = HTTPBearer(auto_error=False, description='JWT lấy từ POST /api/login')
 
 def _unauthorized(message: str) -> ApiError:
@@ -130,7 +111,6 @@ def require_role(*allowed_roles: str) -> Callable[..., CurrentUser]:
 
     dependency.__name__ = f"require_role_{'_'.join(r.lower() for r in allowed_roles)}"
     return dependency
-
 
 # Viết tắt cho chữ ký route
 CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]
