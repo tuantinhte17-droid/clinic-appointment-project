@@ -1,13 +1,3 @@
-"""
-Schema request body (Pydantic) – thay cho app/validation.py của bản Flask.
-
-Giữ NGUYÊN câu thông báo lỗi và key trong `details` để frontend không phải sửa.
-Mỗi field dùng validator mode='before' nhận giá trị thô (bất kể kiểu) rồi tự kiểm tra,
-thay vì để Pydantic tự sinh câu tiếng Anh như "Field required" / "Input should be a valid string".
-
-Khi validator cần gắn lỗi vào key khác tên field (vd 'datetime', 'body'), dùng
-`fail(msg, field=...)`; app/errors.py đọc ctx['field'] để đặt key.
-"""
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -27,7 +17,7 @@ NOT_OBJECT_MESSAGE = 'Request body must be a JSON object'
 PAST_DATETIME_MESSAGE = ('Không thể đặt lịch hẹn vào thời điểm đã qua. '
                          'Vui lòng chọn ngày và giờ trong tương lai.')
 PATCH_EMPTY_MESSAGE = 'At least one field (doctor_id, date, time, reason) must be provided.'
-REQUIRED = Field(default=None, validate_default=True)   # thiếu field vẫn chạy validator
+REQUIRED = Field(default=None, validate_default=True)   
 
 def fail(message: str, field: str | None = None):
     raise PydanticCustomError('value_error', message, {'field': field} if field else None)
@@ -105,10 +95,7 @@ class RequestBody(BaseModel):
             fail(NOT_OBJECT_MESSAGE, field='body')
         return data
 
-
-# ---------------------------------------------------------------------------
 # Tài khoản
-# ---------------------------------------------------------------------------
 class RegisterIn(RequestBody):
     full_name: str = REQUIRED
     email: str = REQUIRED
@@ -150,10 +137,7 @@ class LoginIn(RequestBody):
             fail('Password must be a string.')
         return v
 
-
-# ---------------------------------------------------------------------------
 # Lịch hẹn
-# ---------------------------------------------------------------------------
 class BookIn(RequestBody):
     """POST /api/appointments"""
     doctor_id: int = REQUIRED
@@ -196,7 +180,6 @@ class BookIn(RequestBody):
 
 
 class AppointmentPatchIn(RequestBody):
-    """PATCH /api/appointments/{id} – field nào không gửi thì giữ giá trị cũ (None)."""
     doctor_id: int | None = None
     date: str | None = None
     time: str | None = None

@@ -1,8 +1,8 @@
-"""Giai đoạn 0: kiểm tra app/config.py (không cần DB / Redis)."""
+"""Giai đoạn 0: kiểm tra app/core/config.py (không cần DB / Redis)."""
 import pytest
 from pydantic import ValidationError
 
-from app.config import Settings, get_settings
+from app.core.config import Settings, get_settings
 
 REQUIRED = {'DATABASE_URL': 'postgresql://u:p@localhost:5432/db', 'JWT_SECRET_KEY': 'x' * 32}
 

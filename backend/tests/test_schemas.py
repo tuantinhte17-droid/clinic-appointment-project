@@ -12,9 +12,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app import validation as old
-from app.errors import ApiError, register_error_handlers, validation_details
-from app.schemas import (AppointmentPatchIn, BookIn, DoctorCreateIn, LoginIn, RegisterIn,
+import legacy_validation as old
+from app.core.errors import ApiError, register_error_handlers, validation_details
+from app.schemas.requests import (AppointmentPatchIn, BookIn, DoctorCreateIn, LoginIn, RegisterIn,
                          StatusUpdateIn)
 
 FUTURE_DATE, PAST_DATE = '2031-05-20', '2020-01-01'

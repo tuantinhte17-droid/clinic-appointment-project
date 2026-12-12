@@ -1,14 +1,3 @@
-"""
-Định dạng lỗi thống nhất cho toàn bộ API (giữ nguyên hợp đồng của bản Flask):
-
-    {"error": {"code": "<snake_case>", "message": "<câu cho người dùng>", "details": {field: message}}}
-
-- Lỗi nghiệp vụ trong route:          raise ApiError("email_exists", "...", 409)
-- JSON hỏng / thiếu body:              400 bad_request
-- Sai dữ liệu (Pydantic):              422 validation_failed, details = {field: message}
-- 404 / 405 / lỗi HTTP khác:           not_found / method_not_allowed / ...
-- Exception không lường trước:         500 internal_server_error (không lộ chi tiết)
-"""
 import logging
 from typing import Any
 
@@ -39,8 +28,6 @@ _HTTP_CODES = {
 
 
 class ApiError(Exception):
-    """Lỗi nghiệp vụ có chủ đích; handler chuyển thành JSON theo format chuẩn."""
-
     def __init__(self, code: str, message: str, status_code: int = 400,
                  details: dict[str, str] | None = None):
         super().__init__(message)
@@ -59,9 +46,7 @@ def error_response(code: str, message: str, status_code: int = 400,
     return JSONResponse(error_body(code, message, details), status_code=status_code)
 
 
-# ---------------------------------------------------------------------------
 # Chuyển lỗi Pydantic -> {field: message}
-# ---------------------------------------------------------------------------
 def _field_of(err: dict) -> str:
     """Tên field để đưa vào `details`.
     - Validator có thể chỉ định field riêng qua ctx['field'] (vd 'datetime', 'body').
@@ -79,12 +64,21 @@ def _message_of(err: dict) -> str:
     return err.get('msg', 'Invalid value.')
 
 
-def _is_bad_request(errors: list[dict]) -> bool:
-    """JSON hỏng hoặc không gửi body -> 400 (giống request.get_json(silent=True) trả None)."""
+def _is_json_request(request: Request) -> bool:
+    mimetype = request.headers.get('content-type', '').split(';')[0].strip().lower()
+    return mimetype == 'application/json' or mimetype.endswith('+json')
+
+
+def _is_bad_request(errors: list[dict], request: Request) -> bool:
+    """400 giống request.get_json(silent=True) của Flask trả None:
+    JSON hỏng, không gửi body, hoặc body không khai báo Content-Type JSON."""
     for err in errors:
+        loc = tuple(err.get('loc', ()))
         if err.get('type') == 'json_invalid':
             return True
-        if err.get('type') == 'missing' and tuple(err.get('loc', ())) == ('body',):
+        if err.get('type') == 'missing' and loc == ('body',):
+            return True
+        if loc[:1] == ('body',) and not _is_json_request(request):
             return True
     return False
 
@@ -95,17 +89,14 @@ def validation_details(errors: list[dict]) -> dict[str, str]:
         details.setdefault(_field_of(err), _message_of(err))   # giữ lỗi đầu tiên của mỗi field
     return details
 
-
-# ---------------------------------------------------------------------------
 # Handlers
-# ---------------------------------------------------------------------------
 async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
     return error_response(exc.code, exc.message, exc.status_code, exc.details)
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
     errors = list(exc.errors())
-    if _is_bad_request(errors):
+    if _is_bad_request(errors, request):
         return error_response('bad_request', BAD_REQUEST_MESSAGE, 400)
     return error_response('validation_failed', VALIDATION_MESSAGE, 422, validation_details(errors))
 

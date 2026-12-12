@@ -1,13 +1,13 @@
-"""Giai đoạn 1: tầng database (app/database.py) + models (app/models.py) – không cần framework.
+"""Giai đoạn 1: tầng database (app/db/database.py) + models (app/db/models.py) – không cần framework.
 Cần TEST_DATABASE_URL (xem conftest.py); không có thì tự bỏ qua."""
 import concurrent.futures
 
 import pytest
 from psycopg2 import errors as pg_errors
 
-from app import database
-from app.database import db_session, execute_db, get_db, query_db
-from app.models import Appointment, Doctor, PaymentOrder, PaymentTransaction, Specialty, User
+from app.db import database
+from app.db.database import db_session, execute_db, get_db, query_db
+from app.db.models import Appointment, Doctor, PaymentOrder, PaymentTransaction, Specialty, User
 
 FUTURE = ('2031-03-10', '09:00')
 
@@ -171,6 +171,10 @@ def test_delete_doctor_with_payment_is_blocked(db):
 # ----------------------------- seed.py -----------------------------
 
 def test_seed_script_hides_password():
-    import seed
+    import importlib.util
+    from app.core.config import BACKEND_DIR
+    spec = importlib.util.spec_from_file_location('seed_script', BACKEND_DIR / 'scripts' / 'seed.py')
+    seed = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(seed)
     label = seed._safe_db_label('postgresql://admin:SieuBiMat@db.neon.tech:5432/clinic')
     assert label == 'db.neon.tech:5432/clinic' and 'SieuBiMat' not in label

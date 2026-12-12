@@ -1,8 +1,12 @@
-"""Tạo / nâng cấp schema rồi nạp dữ liệu mẫu:  python seed.py"""
+"""Tạo / nâng cấp schema rồi nạp dữ liệu mẫu (chạy trong thư mục backend):  python scripts/seed.py"""
+import sys
+from pathlib import Path
 from urllib.parse import urlsplit
 
-from app.config import get_settings
-from app.database import init_db, seed_db
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # để import được package app
+
+from app.core.config import get_settings  # noqa: E402
+from app.db.database import init_db, seed_db  # noqa: E402
 
 
 def _safe_db_label(url: str) -> str:

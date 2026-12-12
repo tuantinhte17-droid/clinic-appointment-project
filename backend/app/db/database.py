@@ -9,7 +9,7 @@ from psycopg2.extensions import connection as Connection
 from psycopg2.extras import RealDictCursor
 from psycopg2.pool import ThreadedConnectionPool
 
-from .config import PROJECT_DIR, get_settings
+from ..core.config import PROJECT_DIR, get_settings
 
 __all__ = [
     'Connection', 'get_pool', 'init_pool', 'close_pool', 'get_db', 'db_session',
@@ -25,16 +25,11 @@ POOL_MAX_CONN = 20
 _pool: ThreadedConnectionPool | None = None
 _pool_lock = threading.RLock()
 
-
-# ---------------------------------------------------------------------------
 # Connection pool
-# ---------------------------------------------------------------------------
 def _normalize_dsn(dsn: str) -> str:
     return 'postgresql://' + dsn[len('postgres://'):] if dsn.startswith('postgres://') else dsn
 
-
 def init_pool(dsn: str | None = None) -> ThreadedConnectionPool:
-    """Tạo pool (đóng pool cũ nếu có). Gọi khi app khởi động, hoặc trong test để trỏ sang DB test."""
     global _pool
     with _pool_lock:
         if _pool is not None:
@@ -97,14 +92,8 @@ def get_db() -> Iterator[Connection]:
     with db_session() as conn:
         yield conn
 
-
-# ---------------------------------------------------------------------------
 # Truy vấn
-# ---------------------------------------------------------------------------
 def _to_pg(query: str) -> str:
-    # Giữ cú pháp placeholder '?' của code cũ, đổi sang '%s' của psycopg2.
-    # Lưu ý: KHÔNG viết dấu '?' hoặc '%' dạng literal trong câu SQL (vd LIKE '%a%');
-    # hãy truyền chúng qua tham số.
     return query.replace('?', '%s')
 
 
@@ -133,12 +122,6 @@ def query_db(conn: Connection, query: str, args: Sequence[Any] = (), one: bool =
 
 
 def execute_db(conn: Connection, query: str, args: Sequence[Any] = (), commit: bool = True):
-    """
-    INSERT / UPDATE / DELETE -> (last_id, row_count).
-    - INSERT tự thêm `RETURNING id` (nếu chưa có) để lấy id vừa tạo.
-    - commit=False: để nơi gọi gom nhiều câu lệnh vào 1 transaction rồi tự conn.commit().
-    - Lỗi -> rollback rồi ném lại cho nơi gọi xử lý.
-    """
     pg_query = _to_pg(query)
     is_insert = pg_query.lstrip().upper().startswith('INSERT')
     if is_insert and 'RETURNING' not in pg_query.upper():
@@ -149,7 +132,7 @@ def execute_db(conn: Connection, query: str, args: Sequence[Any] = (), commit: b
         cur.execute(pg_query, args)
         last_id = None
         if is_insert:
-            row = cur.fetchone()      # None khi ON CONFLICT DO NOTHING bỏ qua
+            row = cur.fetchone()      
             if row and 'id' in row:
                 last_id = row['id']
         row_count = cur.rowcount
@@ -162,10 +145,7 @@ def execute_db(conn: Connection, query: str, args: Sequence[Any] = (), commit: b
     finally:
         cur.close()
 
-
-# ---------------------------------------------------------------------------
 # Khởi tạo schema / dữ liệu mẫu (dùng connection riêng, không qua pool)
-# ---------------------------------------------------------------------------
 def _run_sql_file(path: Path, dsn: str | None = None) -> None:
     sql = path.read_text(encoding='utf-8')
     conn = psycopg2.connect(_normalize_dsn(dsn or get_settings().DATABASE_URL))
@@ -175,12 +155,8 @@ def _run_sql_file(path: Path, dsn: str | None = None) -> None:
     finally:
         conn.close()
 
-
 def init_db(dsn: str | None = None) -> None:
-    """Tạo / nâng cấp schema từ database/schema_pg.sql (chạy lại nhiều lần vẫn an toàn)."""
     _run_sql_file(SCHEMA_FILE, dsn)
 
-
 def seed_db(dsn: str | None = None) -> None:
-    """Nạp dữ liệu mẫu từ database/seed_pg.sql (ON CONFLICT DO NOTHING)."""
     _run_sql_file(SEED_FILE, dsn)

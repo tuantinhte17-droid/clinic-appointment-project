@@ -4,8 +4,11 @@ import pytest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-from urllib.parse import urlparse
-from app.database import init_db, seed_db, execute_db, init_pool, close_pool, db_session
+from app.db.database import init_db, seed_db, execute_db, init_pool, close_pool, db_session
+
+if os.environ.get('TEST_DATABASE_URL'):
+    os.environ['DATABASE_URL'] = os.environ['TEST_DATABASE_URL']
+os.environ.setdefault('JWT_SECRET_KEY', 'test-secret-key-for-pytest-super-secure-32-chars-long')
 
 RESET_SQL = ("TRUNCATE payment_transactions, payment_orders, appointments, doctors, users, specialties "
              "RESTART IDENTITY CASCADE")
@@ -43,51 +46,22 @@ def db(db_pool, test_db_url):
 
 
 # ---------------------------------------------------------------------------
-# Fixture Flask cũ – sẽ được viết lại ở Giai đoạn 7 (TestClient của FastAPI).
+# Fixture HTTP (FastAPI TestClient) – dùng chung pool của DB test ở trên.
 # ---------------------------------------------------------------------------
-def _is_dedicated_test_db(db_url):
-    """Chỉ reset dữ liệu khi chắc chắn là DB test (tránh xoá nhầm DB dev/production)."""
-    if os.environ.get('TEST_DATABASE_URL'):
-        return True
-    db_name = urlparse(db_url or '').path.lstrip('/')
-    return 'test' in db_name.lower()
-
-
 @pytest.fixture
-def app():
-    from app import create_app  # noqa: F401  (Flask – không còn tồn tại cho tới Giai đoạn 4)
-    test_db_url = os.environ.get('TEST_DATABASE_URL') or os.environ.get('DATABASE_URL')
+def client(db):
+    """App FastAPI trên DB test đã reset về seed sạch."""
+    from fastapi.testclient import TestClient
+    from app.main import create_app
 
-    app = create_app({
-        'TESTING': True,
-        'DATABASE_URL': test_db_url,
-        'JWT_SECRET_KEY': 'test-secret-key-for-pytest-super-secure-32-chars-long'
-    })
+    with TestClient(create_app(manage_pool=False)) as test_client:
+        yield test_client
 
-    with app.app_context():
-        init_db()
-        if _is_dedicated_test_db(test_db_url):
-            # Reset để mỗi test chạy trên dữ liệu seed sạch (test lặp lại không bị 409)
-            execute_db(
-                "TRUNCATE payment_transactions, payment_orders, appointments, doctors, users, specialties "
-                "RESTART IDENTITY CASCADE"
-            )
-        seed_db()
-
-    yield app
-
-@pytest.fixture
-def client(app):
-    return app.test_client()
-
-@pytest.fixture
-def runner(app):
-    return app.test_cli_runner()
 
 def login_as(client, email, password):
     res = client.post('/api/login', json={'email': email, 'password': password})
     assert res.status_code == 200
-    data = res.get_json()
+    data = res.json()
     return data['token']
 
 @pytest.fixture
