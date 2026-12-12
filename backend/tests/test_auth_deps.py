@@ -6,11 +6,11 @@ import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
-from app import auth
-from app.auth import (AdminUser, CurrentUserDep, DoctorUser, PatientUser, decode_token,
-                      generate_token, hash_password, require_role, verify_password)
-from app.config import PROJECT_DIR, get_settings
-from app.errors import register_error_handlers
+from app.api.deps import AdminUser, CurrentUserDep, DoctorUser, PatientUser, require_role
+from app.core import security
+from app.core.security import decode_token, generate_token, hash_password, verify_password
+from app.core.config import PROJECT_DIR, get_settings
+from app.core.errors import register_error_handlers
 
 SECRET = 'test-secret-key-for-pytest-super-secure-32-chars-long'
 
@@ -204,4 +204,4 @@ def test_secret_comes_from_settings(monkeypatch):
     monkeypatch.setenv('JWT_SECRET_KEY', 'rotated-secret-rotated-secret-rotated')
     get_settings.cache_clear()
     assert decode_token(token) is None               # đổi secret -> token cũ mất hiệu lực
-    assert auth.get_jwt_secret() == 'rotated-secret-rotated-secret-rotated'
+    assert security.get_jwt_secret() == 'rotated-secret-rotated-secret-rotated'

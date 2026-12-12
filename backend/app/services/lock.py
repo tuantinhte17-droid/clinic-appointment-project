@@ -1,9 +1,25 @@
 import logging
 import uuid
 from contextlib import contextmanager
-from .extensions import get_redis
+from functools import lru_cache
+
+import redis
+
+from ..core.config import get_settings
 
 logger = logging.getLogger(__name__)
+
+
+@lru_cache
+def get_redis() -> redis.Redis:
+    # Timeout ngắn: Redis chết thì báo lỗi ngay (lock bypass xuống DB) thay vì treo request
+    return redis.from_url(
+        get_settings().REDIS_URL,
+        decode_responses=True,
+        socket_connect_timeout=2,
+        socket_timeout=2,
+    )
+
 RELEASE_LOCK_LUA = """
 if redis.call("get", KEYS[1]) == ARGV[1] then
     return redis.call("del", KEYS[1])

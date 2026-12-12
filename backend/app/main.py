@@ -4,12 +4,12 @@ import socketio
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .config import get_settings
-from .database import close_pool, init_pool
-from .errors import register_error_handlers
-from .realtime import set_server
-from .routes import router as api_router
-from .sockets import create_socket_server
+from .api import api_router
+from .core.config import get_settings
+from .core.errors import register_error_handlers
+from .db.database import close_pool, init_pool
+from .services.realtime import set_server
+from .services.sockets import create_socket_server
 
 
 def create_app(database_url: str | None = None, manage_pool: bool = True) -> FastAPI:

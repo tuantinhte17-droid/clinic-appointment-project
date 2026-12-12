@@ -17,8 +17,8 @@ import socketio
 import uvicorn
 import websockets
 
-from app.auth import generate_token
-from app.sockets import create_socket_server
+from app.core.security import generate_token
+from app.services.sockets import create_socket_server
 
 ORIGIN = 'http://localhost:5173'
 
@@ -81,7 +81,7 @@ def _free_port() -> int:
 
 @pytest.fixture
 def live_server(db):
-    from app import realtime
+    from app.services import realtime
     from app.main import create_asgi_app
 
     port = _free_port()

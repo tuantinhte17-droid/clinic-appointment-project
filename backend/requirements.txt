@@ -21,16 +21,3 @@ typing_extensions==4.16.0
 # ---- Test ----
 pytest==9.2.0
 httpx==0.29.0
-
-# ---- Flask (TẠM GIỮ) ----
-# routes.py / payment.py / sockets.py và bộ test vẫn chạy trên Flask cho tới Giai đoạn 4.
-# Xoá cả khối này khi đã chuyển xong route sang FastAPI.
-Flask==3.1.3
-flask-cors==6.0.5
-Flask-SocketIO==5.7.2
-blinker==1.9.0
-click==8.5.1
-itsdangerous==2.2.0
-Jinja2==3.1.6
-MarkupSafe==3.0.4
-gunicorn==21.2.0

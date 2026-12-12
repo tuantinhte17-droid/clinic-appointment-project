@@ -1,9 +1,14 @@
 import logging
 from typing import Any
-from .extensions import user_room
 
 logger = logging.getLogger(__name__)
 _server: Any = None
+
+
+def user_room(user_id) -> str:
+    """Room riêng của từng user: chỉ user đó nhận được event của mình."""
+    return f"user:{user_id}"
+
 
 def set_server(server: Any) -> None:
     global _server

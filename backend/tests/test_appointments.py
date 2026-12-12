@@ -1,4 +1,4 @@
-from app.database import execute_db, query_db
+from app.db.database import execute_db, query_db
 def test_book_appointment_success(client, patient_token):
     res = client.post('/api/appointments', json={
         'doctor_id': 1,

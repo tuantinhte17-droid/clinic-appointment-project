@@ -95,10 +95,7 @@ class RequestBody(BaseModel):
             fail(NOT_OBJECT_MESSAGE, field='body')
         return data
 
-
-# ---------------------------------------------------------------------------
 # Tài khoản
-# ---------------------------------------------------------------------------
 class RegisterIn(RequestBody):
     full_name: str = REQUIRED
     email: str = REQUIRED
@@ -140,10 +137,7 @@ class LoginIn(RequestBody):
             fail('Password must be a string.')
         return v
 
-
-# ---------------------------------------------------------------------------
 # Lịch hẹn
-# ---------------------------------------------------------------------------
 class BookIn(RequestBody):
     """POST /api/appointments"""
     doctor_id: int = REQUIRED
@@ -186,7 +180,6 @@ class BookIn(RequestBody):
 
 
 class AppointmentPatchIn(RequestBody):
-    """PATCH /api/appointments/{id} – field nào không gửi thì giữ giá trị cũ (None)."""
     doctor_id: int | None = None
     date: str | None = None
     time: str | None = None

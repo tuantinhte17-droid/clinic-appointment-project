@@ -1,7 +1,7 @@
 """Hành vi riêng của bản FastAPI (Giai đoạn 4): path int, CORS, /docs, event realtime."""
 import pytest
 
-from app import realtime
+from app.services import realtime
 
 
 class FakeSocketServer:
@@ -159,7 +159,7 @@ def test_socket_error_does_not_break_request(client, patient_token):
 
 # --- Redis lỗi -> vẫn đặt được, DB chặn trùng -----------------------------------
 def test_booking_works_when_redis_is_down(client, monkeypatch, patient_token, patient2_token):
-    from app import lock
+    from app.services import lock
 
     class DownRedis:
         def set(self, *a, **k):
@@ -174,7 +174,7 @@ def test_booking_works_when_redis_is_down(client, monkeypatch, patient_token, pa
 
 
 def test_slot_locked_returns_409(client, monkeypatch, patient_token):
-    from app import lock
+    from app.services import lock
 
     class BusyRedis:
         def set(self, *a, **k):

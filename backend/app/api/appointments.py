@@ -1,19 +1,19 @@
+"""Lịch hẹn: bệnh nhân đặt / sửa / huỷ, bác sĩ xem và cập nhật trạng thái."""
 from datetime import datetime, timedelta, timezone
-from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Response
+from fastapi import APIRouter, BackgroundTasks, Response
 from psycopg2 import errors as pg_errors
 
-from .auth import AdminUser, CurrentUserDep, DoctorUser, PatientUser, generate_token, hash_password, verify_password
-from .database import Connection, get_db, query_db
-from .errors import ApiError
-from .lock import acquire_lock
-from .models import Appointment, Doctor, Specialty, User
-from .realtime import emit_to_user
-from .schemas import AppointmentPatchIn, BookIn, DoctorCreateIn, LoginIn, RegisterIn, StatusUpdateIn
+from ..core.errors import ApiError
+from ..db.database import Connection, query_db
+from ..db.models import Appointment, Doctor
+from ..schemas.requests import AppointmentPatchIn, BookIn, StatusUpdateIn
+from ..services.lock import acquire_lock
+from ..services.realtime import emit_to_user
+from .deps import DB, CurrentUserDep, DoctorUser, PatientUser
+from .doctors import DOCTOR_NOT_FOUND
 
 router = APIRouter()
-DB = Annotated[Connection, Depends(get_db)]
 VN_TZ = timezone(timedelta(hours=7))
 
 # Bảng chuyển trạng thái hợp lệ cho Bác sĩ
@@ -29,7 +29,6 @@ SLOT_BLOCKED = ('slot_blocked',
 APPOINTMENT_CONFLICT = ('appointment_conflict', 'This doctor is already booked at this time.', 409)
 STATUS_CHANGED = ('status_changed',
                   'Trạng thái lịch hẹn vừa được thay đổi bởi thao tác khác. Vui lòng tải lại.', 409)
-DOCTOR_NOT_FOUND = ('not_found', 'Doctor not found.', 404)
 APPOINTMENT_NOT_FOUND = ('not_found', 'Appointment not found.', 404)
 DOCTOR_PROFILE_NOT_FOUND = ('not_found', 'Doctor profile not found for this user.', 404)
 DOCTOR_UNAVAILABLE = ('doctor_unavailable', 'This doctor is not accepting appointments.', 422)
@@ -61,63 +60,6 @@ def get_own_doctor_profile(db: Connection, user_id: int) -> dict:
     doctor = Doctor.find_by_user_id(db, user_id)
     if not doctor:
         raise ApiError(*DOCTOR_PROFILE_NOT_FOUND)
-    return doctor
-
-# Chung
-@router.get('/health', tags=['system'])
-def health():
-    return {"status": "ok", "service": "Clinic Appointment System"}
-
-
-@router.get('/specialties', tags=['public'])
-def get_specialties(db: DB):
-    return Specialty.get_all(db)
-
-# 1–2. Tài khoản
-@router.post('/register', status_code=201, tags=['auth'])
-def register(body: RegisterIn, db: DB):
-    if User.find_by_email(db, body.email):
-        raise ApiError("email_exists", "This email address is already registered.", 409)
-    try:
-        user_id = User.create(
-            db,
-            full_name=body.full_name,
-            email=body.email,
-            password_hash=hash_password(body.password),
-            role='PATIENT',
-        )
-    except pg_errors.UniqueViolation:
-        raise ApiError("email_exists", "This email address is already registered.", 409)
-
-    return {"message": "User registered successfully.", "user": User.find_by_id(db, user_id)}
-
-
-@router.post('/login', tags=['auth'])
-def login(body: LoginIn, db: DB):
-    user = User.find_by_email(db, body.email)
-    if not user or not verify_password(user['password_hash'], body.password):
-        raise ApiError("invalid_credentials", "Invalid email or password.", 401)
-
-    return {
-        "token": generate_token(user_id=user['id'], role=user['role']),
-        "user": {
-            "id": user['id'],
-            "full_name": user['full_name'],
-            "email": user['email'],
-            "role": user['role'],
-        },
-    }
-
-# 3–4. Bác sĩ (công khai)
-@router.get('/doctors', tags=['public'])
-def get_doctors(db: DB):
-    return Doctor.get_all(db)
-
-@router.get('/doctors/{doctor_id:int}', tags=['public'])
-def get_doctor(doctor_id: int, db: DB):
-    doctor = Doctor.find_by_id(db, doctor_id)
-    if not doctor:
-        raise ApiError(*DOCTOR_NOT_FOUND)
     return doctor
 
 # 5–7. Lịch hẹn (bệnh nhân)
@@ -304,56 +246,3 @@ def update_appointment_status(appointment_id: int, body: StatusUpdateIn, user: D
         'patient_id': appt['patient_id'],
     })
     return {"message": "Appointment status updated successfully.", "appointment": updated_appt}
-
-# 10. Quản trị
-@router.post('/admin/doctors', status_code=201, tags=['admin'])
-def create_doctor(body: DoctorCreateIn, user: AdminUser, db: DB):
-    if User.find_by_email(db, body.email):
-        raise ApiError("email_exists", "A user with this email address already exists.", 409)
-    if not Specialty.find_by_id(db, body.specialty_id):
-        raise ApiError("not_found", "Specialty not found.", 404)
-
-    try:
-        user_id = User.create(
-            db,
-            full_name=body.full_name,
-            email=body.email,
-            password_hash=hash_password(body.password),
-            role='DOCTOR',
-        )
-    except pg_errors.UniqueViolation:
-        raise ApiError("email_exists", "A user with this email address already exists.", 409)
-
-    doctor_id = Doctor.create(
-        db,
-        user_id=user_id,
-        specialty_id=body.specialty_id,
-        phone=body.phone,
-        experience=body.experience,
-        description=body.description,
-        available=1,
-    )
-    return {"message": "Doctor created successfully.", "doctor": Doctor.find_by_id(db, doctor_id)}
-
-
-@router.delete('/admin/doctors/{doctor_id:int}', status_code=204, tags=['admin'])
-def delete_doctor(doctor_id: int, user: AdminUser, db: DB):
-    if not Doctor.find_by_id(db, doctor_id):
-        raise ApiError(*DOCTOR_NOT_FOUND)
-    try:
-        Doctor.delete(db, doctor_id)
-    except pg_errors.ForeignKeyViolation:
-        raise ApiError(
-            "doctor_has_payments",
-            "Bác sĩ có lịch hẹn đã thanh toán, không thể xoá. Hãy chuyển sang trạng thái ngừng nhận lịch.",
-            409,
-        )
-    return Response(status_code=204)
-
-@router.get('/admin/patients', tags=['admin'])
-def get_all_patients(user: AdminUser, db: DB):
-    return User.get_all_patients(db)
-
-@router.get('/admin/appointments', tags=['admin'])
-def get_all_appointments(user: AdminUser, db: DB):
-    return Appointment.get_all(db)

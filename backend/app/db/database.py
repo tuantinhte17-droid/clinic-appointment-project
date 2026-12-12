@@ -9,7 +9,7 @@ from psycopg2.extensions import connection as Connection
 from psycopg2.extras import RealDictCursor
 from psycopg2.pool import ThreadedConnectionPool
 
-from .config import PROJECT_DIR, get_settings
+from ..core.config import PROJECT_DIR, get_settings
 
 __all__ = [
     'Connection', 'get_pool', 'init_pool', 'close_pool', 'get_db', 'db_session',

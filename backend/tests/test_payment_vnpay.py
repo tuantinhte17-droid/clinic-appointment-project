@@ -2,9 +2,9 @@ import random
 import concurrent.futures
 from urllib.parse import urlparse, parse_qs
 import pytest
-from app import vnpay
-from app.models import Appointment
-from app.database import query_db
+from app.services import vnpay
+from app.db.models import Appointment
+from app.db.database import query_db
 
 TEST_SECRET = "TESTVNPAYHASHSECRET1234567890ABCD"
 
@@ -26,13 +26,13 @@ def book(client, token):
     res = client.post('/api/appointments', json={
         'doctor_id': 1, 'date': date_str, 'time': time_str, 'reason': 'Kham test VNPay'
     }, headers={'Authorization': f'Bearer {token}'})
-    assert res.status_code == 201, res.get_json()
-    return res.get_json()['appointment']['id']
+    assert res.status_code == 201, res.json()
+    return res.json()['appointment']['id']
 
 def create_payment(client, token, appt_id):
     res = client.post(f'/api/payment/vnpay/create/{appt_id}', headers={'Authorization': f'Bearer {token}'})
-    assert res.status_code == 200, res.get_json()
-    data = res.get_json()
+    assert res.status_code == 200, res.json()
+    data = res.json()
     params = {k: v[0] for k, v in parse_qs(urlparse(data['payment_url']).query).items()}
     return data, params
 
@@ -65,38 +65,37 @@ def test_create_payment_forbidden_for_other_patient(client, patient_token, patie
     res = client.post(f'/api/payment/vnpay/create/{appt_id}', headers={'Authorization': f'Bearer {patient2_token}'})
     assert res.status_code == 403
 
-def test_ipn_success_then_duplicate(app, client, patient_token):
+def test_ipn_success_then_duplicate(db, client, patient_token):
     appt_id = book(client, patient_token)
     _, params = create_payment(client, patient_token, appt_id)
     ipn = ipn_params(params)
 
-    res1 = client.get('/api/payment/vnpay/ipn', query_string=ipn)
-    assert res1.get_json() == {"RspCode": "00", "Message": "Confirm Success"}
+    res1 = client.get('/api/payment/vnpay/ipn', params=ipn)
+    assert res1.json() == {"RspCode": "00", "Message": "Confirm Success"}
 
     # VNPay gọi lại IPN -> không xử lý lần 2
-    res2 = client.get('/api/payment/vnpay/ipn', query_string=ipn)
-    assert res2.get_json()["RspCode"] == "02"
+    res2 = client.get('/api/payment/vnpay/ipn', params=ipn)
+    assert res2.json()["RspCode"] == "02"
 
-    with app.app_context():
-        assert Appointment.find_by_id(appt_id)['status'] == 'CONFIRMED'
-        rows = query_db("SELECT * FROM payment_transactions WHERE txn_ref = ?", (params['vnp_TxnRef'],))
-        assert len(rows) == 1
+    assert Appointment.find_by_id(db, appt_id)['status'] == 'CONFIRMED'
+    rows = query_db(db, "SELECT * FROM payment_transactions WHERE txn_ref = ?", (params['vnp_TxnRef'],))
+    assert len(rows) == 1
 
 def test_ipn_invalid_signature(client, patient_token):
     appt_id = book(client, patient_token)
     _, params = create_payment(client, patient_token, appt_id)
     ipn = ipn_params(params, secret="WRONG_SECRET")
 
-    res = client.get('/api/payment/vnpay/ipn', query_string=ipn)
-    assert res.get_json()["RspCode"] == "97"
+    res = client.get('/api/payment/vnpay/ipn', params=ipn)
+    assert res.json()["RspCode"] == "97"
 
 def test_ipn_wrong_amount(client, patient_token):
     appt_id = book(client, patient_token)
     _, params = create_payment(client, patient_token, appt_id)
     ipn = ipn_params(params, amount=100)
 
-    res = client.get('/api/payment/vnpay/ipn', query_string=ipn)
-    assert res.get_json()["RspCode"] == "04"
+    res = client.get('/api/payment/vnpay/ipn', params=ipn)
+    assert res.json()["RspCode"] == "04"
 
 def test_ipn_order_not_found(client, patient_token):
     appt_id = book(client, patient_token)
@@ -104,32 +103,31 @@ def test_ipn_order_not_found(client, patient_token):
     params = {**params, 'vnp_TxnRef': 'KHONG_TON_TAI'}
     ipn = ipn_params(params)
 
-    res = client.get('/api/payment/vnpay/ipn', query_string=ipn)
-    assert res.get_json()["RspCode"] == "01"
+    res = client.get('/api/payment/vnpay/ipn', params=ipn)
+    assert res.json()["RspCode"] == "01"
 
 
-def test_ipn_failed_payment_keeps_pending(app, client, patient_token):
+def test_ipn_failed_payment_keeps_pending(db, client, patient_token):
     """Khách huỷ giao dịch trên trang VNPay (mã 24) -> đơn FAILED, lịch vẫn PENDING."""
     appt_id = book(client, patient_token)
     _, params = create_payment(client, patient_token, appt_id)
 
-    res = client.get('/api/payment/vnpay/ipn', query_string=ipn_params(params, response_code='24'))
-    assert res.get_json()["RspCode"] == "00"
+    res = client.get('/api/payment/vnpay/ipn', params=ipn_params(params, response_code='24'))
+    assert res.json()["RspCode"] == "00"
 
-    with app.app_context():
-        assert Appointment.find_by_id(appt_id)['status'] == 'PENDING'
-        order = query_db("SELECT status FROM payment_orders WHERE txn_ref = ?", (params['vnp_TxnRef'],), one=True)
-        assert order['status'] == 'FAILED'
+    assert Appointment.find_by_id(db, appt_id)['status'] == 'PENDING'
+    order = query_db(db, "SELECT status FROM payment_orders WHERE txn_ref = ?", (params['vnp_TxnRef'],), one=True)
+    assert order['status'] == 'FAILED'
 
 
-def test_concurrent_ipn_only_one_processed(app, client, patient_token):
+def test_concurrent_ipn_only_one_processed(db, client, patient_token):
     """VNPay bắn 5 IPN cùng lúc -> chỉ 1 request ghi DB, 4 request còn lại nhận 02."""
     appt_id = book(client, patient_token)
     _, params = create_payment(client, patient_token, appt_id)
     ipn = ipn_params(params)
 
     def fire():
-        return client.get('/api/payment/vnpay/ipn', query_string=ipn).get_json()["RspCode"]
+        return client.get('/api/payment/vnpay/ipn', params=ipn).json()["RspCode"]
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
         codes = [f.result() for f in [executor.submit(fire) for _ in range(5)]]
@@ -137,16 +135,15 @@ def test_concurrent_ipn_only_one_processed(app, client, patient_token):
     assert codes.count("00") == 1, codes
     assert codes.count("02") == 4, codes
 
-    with app.app_context():
-        rows = query_db("SELECT * FROM payment_transactions WHERE txn_ref = ?", (params['vnp_TxnRef'],))
-        assert len(rows) == 1
+    rows = query_db(db, "SELECT * FROM payment_transactions WHERE txn_ref = ?", (params['vnp_TxnRef'],))
+    assert len(rows) == 1
 
 
 def test_return_url_redirects_to_frontend(client, patient_token):
     appt_id = book(client, patient_token)
     _, params = create_payment(client, patient_token, appt_id)
 
-    res = client.get('/api/payment/vnpay/return', query_string=ipn_params(params))
+    res = client.get('/api/payment/vnpay/return', params=ipn_params(params), follow_redirects=False)
     assert res.status_code == 302
     location = res.headers['Location']
     assert location.startswith('http://localhost:5173/my-appointments?')
@@ -154,5 +151,123 @@ def test_return_url_redirects_to_frontend(client, patient_token):
 
     # Return URL không được tự cập nhật DB
     tampered = ipn_params(params, secret="WRONG_SECRET")
-    res_bad = client.get('/api/payment/vnpay/return', query_string=tampered)
+    res_bad = client.get('/api/payment/vnpay/return', params=tampered, follow_redirects=False)
     assert 'payment=invalid' in res_bad.headers['Location']
+
+
+# ---------------------------------------------------------------------------
+# Bổ sung cho bản FastAPI (Giai đoạn 6)
+# ---------------------------------------------------------------------------
+def test_create_payment_requires_login(client):
+    res = client.post('/api/payment/vnpay/create/1')
+    assert res.status_code == 401
+    assert res.json()['error']['code'] == 'unauthorized'
+
+
+def test_create_payment_not_found(client, patient_token):
+    res = client.post('/api/payment/vnpay/create/999999', headers={'Authorization': f'Bearer {patient_token}'})
+    assert res.status_code == 404
+    assert res.json()['error'] == {'code': 'not_found', 'message': 'Lịch hẹn không tồn tại', 'details': {}}
+
+
+def test_create_payment_only_for_pending(client, patient_token):
+    # Lịch #1 trong seed của bệnh nhân Hùng đang CONFIRMED
+    res = client.post('/api/payment/vnpay/create/1', headers={'Authorization': f'Bearer {patient_token}'})
+    assert res.status_code == 422
+    assert res.json()['error']['code'] == 'invalid_state'
+
+
+def test_create_payment_unconfigured_returns_503(client, monkeypatch, patient_token):
+    appt_id = book(client, patient_token)
+    monkeypatch.delenv("VNPAY_HASH_SECRET")
+    res = client.post(f'/api/payment/vnpay/create/{appt_id}', headers={'Authorization': f'Bearer {patient_token}'})
+    assert res.status_code == 503
+    assert res.json()['error']['code'] == 'payment_unavailable'
+
+
+def test_create_payment_uses_forwarded_ipv4(client, patient_token):
+    appt_id = book(client, patient_token)
+    res = client.post(f'/api/payment/vnpay/create/{appt_id}', headers={
+        'Authorization': f'Bearer {patient_token}', 'X-Forwarded-For': '203.0.113.7, 10.0.0.1'})
+    params = parse_qs(urlparse(res.json()['payment_url']).query)
+    assert params['vnp_IpAddr'] == ['203.0.113.7']
+
+    res = client.post(f'/api/payment/vnpay/create/{appt_id}', headers={
+        'Authorization': f'Bearer {patient_token}', 'X-Forwarded-For': '2001:db8::1'})
+    params = parse_qs(urlparse(res.json()['payment_url']).query)
+    assert params['vnp_IpAddr'] == ['127.0.0.1']      # VNPay chỉ nhận IPv4
+
+
+def test_ipn_success_notifies_patient_and_doctor(client, patient_token):
+    from app.services import realtime
+
+    class Recorder:
+        def __init__(self):
+            self.events = []
+
+        async def emit(self, event, data, to=None):
+            self.events.append((event, data, to))
+
+    recorder = Recorder()
+    appt_id = book(client, patient_token)          # doctor 1 -> user 2, bệnh nhân Hùng -> user 8
+    _, params = create_payment(client, patient_token, appt_id)
+    realtime.set_server(recorder)
+    try:
+        assert client.get('/api/payment/vnpay/ipn', params=ipn_params(params)).json()['RspCode'] == '00'
+    finally:
+        realtime.set_server(None)
+
+    assert recorder.events == [
+        ('payment_success', {'appointment_id': appt_id, 'amount': 20000, 'status': 'CONFIRMED',
+                             'patient_id': 8, 'doctor_id': 1}, 'user:8'),
+        ('appointment_changed', {'appointment_id': appt_id, 'action': 'paid', 'status': 'CONFIRMED'}, 'user:2'),
+    ]
+
+
+def test_ipn_paid_after_cancel_keeps_cancelled(db, client, patient_token):
+    """Bệnh nhân huỷ lịch rồi mới trả tiền: đơn vẫn PAID (đã trừ tiền), lịch giữ CANCELLED."""
+    appt_id = book(client, patient_token)
+    _, params = create_payment(client, patient_token, appt_id)
+    assert client.delete(f'/api/appointments/{appt_id}',
+                         headers={'Authorization': f'Bearer {patient_token}'}).status_code == 204
+
+    assert client.get('/api/payment/vnpay/ipn', params=ipn_params(params)).json()['RspCode'] == '00'
+    assert Appointment.find_by_id(db, appt_id)['status'] == 'CANCELLED'
+    order = query_db(db, "SELECT status FROM payment_orders WHERE txn_ref = ?", (params['vnp_TxnRef'],), one=True)
+    assert order['status'] == 'PAID'
+
+
+def test_ipn_db_error_rolls_back_and_returns_99(db, client, monkeypatch, patient_token):
+    from app.api import payment
+
+    appt_id = book(client, patient_token)
+    _, params = create_payment(client, patient_token, appt_id)
+
+    original = payment.Appointment.confirm_after_payment
+
+    def broken(*args, **kwargs):
+        raise RuntimeError('db down')
+
+    monkeypatch.setattr(payment.Appointment, 'confirm_after_payment', broken)
+    assert client.get('/api/payment/vnpay/ipn', params=ipn_params(params)).json()['RspCode'] == '99'
+
+    # Không có gì được ghi nửa chừng -> VNPay gọi lại thì xử lý được bình thường
+    order = query_db(db, "SELECT status FROM payment_orders WHERE txn_ref = ?", (params['vnp_TxnRef'],), one=True)
+    assert order['status'] == 'PENDING'
+    assert query_db(db, "SELECT id FROM payment_transactions WHERE txn_ref = ?", (params['vnp_TxnRef'],)) == []
+    monkeypatch.setattr(payment.Appointment, 'confirm_after_payment', original)
+    assert client.get('/api/payment/vnpay/ipn', params=ipn_params(params)).json()['RspCode'] == '00'
+
+
+def test_return_url_failed_and_unknown_order(client, patient_token):
+    appt_id = book(client, patient_token)
+    _, params = create_payment(client, patient_token, appt_id)
+
+    res = client.get('/api/payment/vnpay/return', params=ipn_params(params, response_code='24'),
+                     follow_redirects=False)
+    assert res.status_code == 302
+    assert 'payment=failed' in res.headers['Location'] and 'code=24' in res.headers['Location']
+
+    unknown = ipn_params({**params, 'vnp_TxnRef': 'KHONG_TON_TAI'})
+    res = client.get('/api/payment/vnpay/return', params=unknown, follow_redirects=False)
+    assert 'payment=success' in res.headers['Location'] and 'appointment=' not in res.headers['Location']

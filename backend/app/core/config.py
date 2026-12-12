@@ -4,7 +4,7 @@ from pathlib import Path
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-BACKEND_DIR = Path(__file__).resolve().parent.parent   
+BACKEND_DIR = Path(__file__).resolve().parents[2]   
 PROJECT_DIR = BACKEND_DIR.parent                       
 ENV_FILES = (PROJECT_DIR / '.env', BACKEND_DIR / '.env')
 DEFAULT_CORS_ORIGINS = 'http://localhost:5173,http://127.0.0.1:5173'

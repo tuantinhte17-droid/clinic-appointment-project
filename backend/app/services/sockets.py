@@ -1,6 +1,6 @@
 import socketio
-from .auth import decode_token
-from .extensions import user_room
+from ..core.security import decode_token
+from .realtime import user_room
 
 def create_socket_server(cors_origins: list[str]) -> socketio.AsyncServer:
     sio = socketio.AsyncServer(
