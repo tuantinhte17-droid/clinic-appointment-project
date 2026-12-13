@@ -40,8 +40,8 @@ const Navbar = () => {
         <Link to={homeFor(role)} className="brand">
           <img src="/images/logo.webp" alt="" width={36} height={36} />
           <span className="brand-name">
-            Group 9
-            <small>Phòng khám Đa khoa</small>
+            Tình Dũng
+            <small>Phòng Khám Đa Khoa</small>
           </span>
         </Link>
 
