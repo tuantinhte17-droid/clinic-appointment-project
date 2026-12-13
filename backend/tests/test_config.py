@@ -85,3 +85,21 @@ def test_get_settings_is_cached(clean_env):
         assert get_settings() is get_settings()
     finally:
         get_settings.cache_clear()
+
+
+def test_vnpay_values_come_from_env_file(clean_env, tmp_path, monkeypatch):
+    """VNPAY_* chỉ nằm trong file .env (không có trong os.environ) vẫn phải tới được vnpay.get_config()."""
+    from app.services import vnpay
+    for key in ('VNPAY_TMN_CODE', 'VNPAY_HASH_SECRET', 'VNPAY_PAYMENT_URL', 'VNPAY_RETURN_URL'):
+        monkeypatch.delenv(key, raising=False)
+    env_file = tmp_path / '.env'
+    env_file.write_text('DATABASE_URL=postgresql://u:p@h/db\nJWT_SECRET_KEY=abc\n'
+                        'VNPAY_TMN_CODE=TMN1\nVNPAY_HASH_SECRET=SECRET1\n'
+                        'VNPAY_RETURN_URL=http://localhost:5005/api/payment/vnpay/return\n')
+    settings = Settings(_env_file=env_file)
+    monkeypatch.setattr(vnpay, 'get_settings', lambda: settings)
+    assert vnpay.get_config() == {
+        'tmn_code': 'TMN1', 'hash_secret': 'SECRET1',
+        'payment_url': 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
+        'return_url': 'http://localhost:5005/api/payment/vnpay/return',
+    }

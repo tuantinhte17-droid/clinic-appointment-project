@@ -8,6 +8,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 PROJECT_DIR = BACKEND_DIR.parent                       
 ENV_FILES = (PROJECT_DIR / '.env', BACKEND_DIR / '.env')
 DEFAULT_CORS_ORIGINS = 'http://localhost:5173,http://127.0.0.1:5173'
+VNPAY_SANDBOX_URL = 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -27,6 +28,12 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = DEFAULT_CORS_ORIGINS
     FRONTEND_URL: str | None = None
     JWT_EXPIRE_HOURS: int = 24
+
+    # --- VNPay sandbox (thiếu TMN_CODE / HASH_SECRET / RETURN_URL -> tạo thanh toán trả 503) ---
+    VNPAY_TMN_CODE: str = ''
+    VNPAY_HASH_SECRET: str = ''
+    VNPAY_PAYMENT_URL: str = VNPAY_SANDBOX_URL
+    VNPAY_RETURN_URL: str = ''
 
     # --- Chạy server ---
     HOST: str = '0.0.0.0'
