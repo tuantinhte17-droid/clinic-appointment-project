@@ -2,6 +2,7 @@ import random
 import concurrent.futures
 from urllib.parse import urlparse, parse_qs
 import pytest
+from app.core.config import get_settings
 from app.services import vnpay
 from app.db.models import Appointment
 from app.db.database import query_db
@@ -14,6 +15,9 @@ def vnpay_env(monkeypatch):
     monkeypatch.setenv("VNPAY_HASH_SECRET", TEST_SECRET)
     monkeypatch.setenv("VNPAY_RETURN_URL", "http://localhost:5005/api/payment/vnpay/return")
     monkeypatch.setenv("FRONTEND_URL", "http://localhost:5173")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 def get_unique_slot():
     """Ngày giờ ngẫu nhiên trong tương lai để không bị trùng slot 409."""
@@ -179,7 +183,8 @@ def test_create_payment_only_for_pending(client, patient_token):
 
 def test_create_payment_unconfigured_returns_503(client, monkeypatch, patient_token):
     appt_id = book(client, patient_token)
-    monkeypatch.delenv("VNPAY_HASH_SECRET")
+    monkeypatch.setenv("VNPAY_HASH_SECRET", "")   # rỗng thay vì xoá, để không rơi về giá trị trong .env
+    get_settings.cache_clear()
     res = client.post(f'/api/payment/vnpay/create/{appt_id}', headers={'Authorization': f'Bearer {patient_token}'})
     assert res.status_code == 503
     assert res.json()['error']['code'] == 'payment_unavailable'

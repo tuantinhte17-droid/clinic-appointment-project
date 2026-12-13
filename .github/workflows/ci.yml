@@ -1,0 +1,85 @@
+name: CI - Backend Tests
+
+# Kích hoạt khi push hoặc tạo Pull Request vào nhánh main/master
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test-backend:
+    name: Run Pytest (Backend)
+    runs-on: ubuntu-latest
+
+    # Khởi động PostgreSQL và Redis như 2 service song song
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: testpassword
+          POSTGRES_DB: clinic_test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    # Biến môi trường cho backend trong quá trình test
+    env:
+      JWT_SECRET_KEY: "ci-test-secret-key-not-for-production"
+      DATABASE_URL: "postgresql://postgres:testpassword@localhost:5432/clinic_test_db"
+      # Test cần DB chỉ đọc TEST_DATABASE_URL; thiếu biến này thì chúng bị skip
+      TEST_DATABASE_URL: "postgresql://postgres:testpassword@localhost:5432/clinic_test_db"
+      REDIS_URL: "redis://localhost:6379/0"
+      DEBUG: "false"
+
+    steps:
+      # 1. Checkout code về runner
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # 2. Cài đặt Python 3.13
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # 3. Cache pip để lần chạy sau nhanh hơn
+      - name: Cache pip dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-
+
+      # 4. Cài toàn bộ dependencies từ requirements.txt
+      - name: Install dependencies
+        working-directory: backend
+        run: pip install -r requirements.txt
+
+      # 5. Chạy toàn bộ test suite
+      - name: Run Pytest
+        working-directory: backend
+        shell: bash   # bash -eo pipefail: pytest lỗi thì bước này lỗi dù có "| tee"
+        run: |
+          pytest tests/ -v --tb=short -rs -W error::DeprecationWarning | tee pytest.log
+          # Chặn trường hợp "xanh" nhưng thật ra bỏ qua hết test database
+          if grep -qE "[0-9]+ skipped" pytest.log; then
+            echo "::error::Có test bị skip - kiểm tra TEST_DATABASE_URL / service Postgres"
+            exit 1
+          fi

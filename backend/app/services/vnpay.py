@@ -3,22 +3,23 @@ Tiện ích VNPay (phiên bản API 2.1.0): cấu hình, ký và kiểm tra ch�
 
 Tài liệu: https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html
 """
-import os
 import hmac
 import hashlib
 import urllib.parse
 
+from ..core.config import get_settings
+
 VNPAY_VERSION = '2.1.0'
-SANDBOX_PAYMENT_URL = 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'
 
 
 def get_config() -> dict:
-    """Đọc cấu hình mỗi lần gọi (để test có thể monkeypatch env)."""
+    """Lấy từ Settings (đọc được cả biến môi trường lẫn file .env)."""
+    s = get_settings()
     return {
-        'tmn_code': os.getenv('VNPAY_TMN_CODE', ''),
-        'hash_secret': os.getenv('VNPAY_HASH_SECRET', ''),
-        'payment_url': os.getenv('VNPAY_PAYMENT_URL', SANDBOX_PAYMENT_URL),
-        'return_url': os.getenv('VNPAY_RETURN_URL', ''),
+        'tmn_code': s.VNPAY_TMN_CODE.strip(),
+        'hash_secret': s.VNPAY_HASH_SECRET.strip(),
+        'payment_url': s.VNPAY_PAYMENT_URL.strip(),
+        'return_url': s.VNPAY_RETURN_URL.strip(),
     }
 
 

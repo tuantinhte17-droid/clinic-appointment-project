@@ -8,7 +8,6 @@ Luồng:
                                             sang frontend /my-appointments?payment=...
 """
 import logging
-import os
 import secrets
 import urllib.parse
 from datetime import datetime, timedelta, timezone
@@ -35,11 +34,6 @@ def _client_ip(request: Request) -> str:
     ip = forwarded.split(',')[0].strip() if forwarded else (request.client.host if request.client else '')
     # VNPay chỉ nhận IPv4; khi chạy local (::1) dùng 127.0.0.1
     return ip if ip and ':' not in ip else '127.0.0.1'
-
-
-def _frontend_url() -> str:
-    # Đọc biến môi trường trước để đổi được lúc chạy (test), không thì lấy từ cấu hình
-    return (os.getenv('FRONTEND_URL') or get_settings().frontend_url).rstrip('/')
 
 
 def _new_txn_ref(appointment_id: int, now: datetime) -> str:
@@ -202,5 +196,5 @@ def vnpay_return(request: Request, db: DB):
     if order:
         query['appointment'] = order['appointment_id']
 
-    return RedirectResponse(f"{_frontend_url()}/my-appointments?{urllib.parse.urlencode(query)}",
+    return RedirectResponse(f"{get_settings().frontend_url}/my-appointments?{urllib.parse.urlencode(query)}",
                             status_code=302)
