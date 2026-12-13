@@ -12,7 +12,7 @@ from app.core.security import decode_token, generate_token, hash_password, verif
 from app.core.config import PROJECT_DIR, get_settings
 from app.core.errors import register_error_handlers
 
-SECRET = 'test-secret-key-for-pytest-super-secure-32-chars-long'
+SECRET = 'test-secret-key-for-pytest-super-secure-and-long-enough-for-hs512-keys'
 
 
 @pytest.fixture(autouse=True)

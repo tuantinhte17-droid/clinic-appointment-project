@@ -1,23 +1,16 @@
-"""
-Giai đoạn 2: app/schemas.py + app/errors.py.
-
-1. Parity: chạy CÙNG một input qua validation.py (bản Flask) và schema Pydantic mới,
-   `details` phải giống hệt (key + câu thông báo).
-2. HTTP: format lỗi 400 / 404 / 405 / 409 / 422 / 500 qua TestClient của FastAPI.
-"""
-import itertools
-
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-import legacy_validation as old
 from app.core.errors import ApiError, register_error_handlers, validation_details
 from app.schemas.requests import (AppointmentPatchIn, BookIn, DoctorCreateIn, LoginIn, RegisterIn,
-                         StatusUpdateIn)
+                                  StatusUpdateIn)
 
 FUTURE_DATE, PAST_DATE = '2031-05-20', '2020-01-01'
+PAST_MSG = 'Không thể đặt lịch hẹn vào thời điểm đã qua. Vui lòng chọn ngày và giờ trong tương lai.'
+ALL_SCHEMAS = [RegisterIn, LoginIn, BookIn, AppointmentPatchIn, StatusUpdateIn, DoctorCreateIn]
+DOCTOR = {'full_name': 'BS. Test', 'email': 'bs@clinic.com', 'password': '123456', 'specialty_id': 1}
 
 
 def new_errors(schema, payload) -> dict:
@@ -28,77 +21,79 @@ def new_errors(schema, payload) -> dict:
         return validation_details(exc.errors())
 
 
-def assert_parity(schema, old_fn, payloads):
-    for payload in payloads:
-        assert new_errors(schema, payload) == old_fn(payload), f'Lệch với bản cũ cho input: {payload!r}'
+def book(**kw):
+    return {'doctor_id': 1, 'date': FUTURE_DATE, 'time': '23:59', 'reason': 'Đau răng', **kw}
 
 
-# Giá trị "khó" dùng chung để sinh tổ hợp
-NOT_OBJECTS = [[], [1, 2], 'abc', 123, None, True]
-EMAILS = [None, '', '   ', 'abc', 'a@b', 'a@b.c', ' User@Mail.COM ', 123, ['a@b.c']]
-NAMES = [None, '', '   ', 'An', 42, ['An']]
-NEW_PASSWORDS = [None, '', '12345', '123456', 123456, ['x' * 6]]
-IDS = [None, 0, -1, 1, '3', 'abc', 2.7, '', [], True, False]
-DATES = [None, '', '2031-02-30', '2031/05/20', '31-05-2031', FUTURE_DATE, PAST_DATE, 20310520]
-TIMES = [None, '', '9:00', '09:60', '24:00', '23:59', '09:00', '0900', 900, 'ab:cd']
+def register(**kw):
+    return {k: v for k, v in {'full_name': 'An', 'email': 'a@b.c', 'password': '123456', **kw}.items()
+            if v is not None}
+
+ERROR_CASES = [
+    (RegisterIn, register(full_name=None), {'full_name': 'Full name is required.'}),
+    (RegisterIn, register(email=None), {'email': 'Email is required.'}),
+    (RegisterIn, register(email='   '), {'email': 'Invalid email format.'}),
+    (RegisterIn, register(password=None), {'password': 'Password is required.'}),
+    (RegisterIn, register(password='12345'), {'password': 'Password must be at least 6 characters long.'}),
+
+    (LoginIn, {'email': None, 'password': 'x'}, {'email': 'Email is required.'}),
+    (LoginIn, {'email': '   ', 'password': 'x'}, {'email': 'Invalid email format.'}),
+    (LoginIn, {'email': 'a@b.c', 'password': None}, {'password': 'Password is required.'}),
+
+    (BookIn, book(doctor_id=None), {'doctor_id': 'Doctor ID is required.'}),
+    (BookIn, book(doctor_id=0), {'doctor_id': 'Doctor ID must be a positive integer.'}),
+    (BookIn, book(doctor_id='abc'), {'doctor_id': 'Doctor ID must be an integer.'}),
+    (BookIn, book(date=None), {'date': 'Appointment date is required.'}),
+    (BookIn, book(date='2031-02-30'), {'date': 'Invalid calendar date.'}),
+    (BookIn, book(date='2031/05/20'), {'date': 'Date must be in format YYYY-MM-DD.'}),
+    (BookIn, book(time=None), {'time': 'Appointment time is required.'}),
+    (BookIn, book(time='9:00'), {'time': 'Time must be in format HH:MM.'}),
+    (BookIn, book(time='09:60'), {'time': 'Invalid time range.'}),
+    (BookIn, book(date=PAST_DATE), {'datetime': PAST_MSG}),
+
+    (AppointmentPatchIn, {}, {'body': 'At least one field (doctor_id, date, time, reason) must be provided.'}),
+    (AppointmentPatchIn, {'time': ''}, {'time': 'Time must be in format HH:MM.'}),
+    (AppointmentPatchIn, {'time': '09:60'}, {'time': 'Invalid time range.'}),
+    (AppointmentPatchIn, {'date': ''}, {'date': 'Date must be in format YYYY-MM-DD.'}),
+    (AppointmentPatchIn, {'date': '2031-02-30'}, {'date': 'Invalid calendar date.'}),
+    (AppointmentPatchIn, {'date': PAST_DATE, 'time': '23:59'}, {'datetime': PAST_MSG}),
+    (AppointmentPatchIn, {'doctor_id': 0}, {'doctor_id': 'Doctor ID must be a positive integer.'}),
+    (AppointmentPatchIn, {'doctor_id': 'abc'}, {'doctor_id': 'Doctor ID must be an integer.'}),
+
+    (StatusUpdateIn, {}, {'status': 'Status is required.'}),
+    (StatusUpdateIn, {'status': 'DONE'},
+     {'status': 'Status must be one of: CANCELLED, COMPLETED, CONFIRMED, PENDING.'}),
+
+    (DoctorCreateIn, {**DOCTOR, 'full_name': None}, {'full_name': "Doctor's full name is required."}),
+    (DoctorCreateIn, {**DOCTOR, 'email': None}, {'email': 'Email is required.'}),
+    (DoctorCreateIn, {**DOCTOR, 'email': '   '}, {'email': 'Invalid email format.'}),
+    (DoctorCreateIn, {**DOCTOR, 'password': None}, {'password': 'Password is required.'}),
+    (DoctorCreateIn, {**DOCTOR, 'password': '12345'}, {'password': 'Password must be at least 6 characters long.'}),
+    (DoctorCreateIn, {**DOCTOR, 'specialty_id': None}, {'specialty_id': 'Specialty ID is required.'}),
+    (DoctorCreateIn, {**DOCTOR, 'specialty_id': 0}, {'specialty_id': 'Specialty ID must be a positive integer.'}),
+    (DoctorCreateIn, {**DOCTOR, 'specialty_id': 'abc'}, {'specialty_id': 'Specialty ID must be an integer.'}),
+    (DoctorCreateIn, {**DOCTOR, 'experience': -1}, {'experience': 'Experience must be non-negative.'}),
+    (DoctorCreateIn, {**DOCTOR, 'experience': 'abc'}, {'experience': 'Experience must be an integer.'}),
+]
 
 
-# ----------------------------- Parity -----------------------------
-
-def test_body_must_be_object_everywhere():
-    pairs = [(RegisterIn, old.validate_register), (LoginIn, old.validate_login),
-             (BookIn, old.validate_appointment), (AppointmentPatchIn, old.validate_appointment_update),
-             (StatusUpdateIn, old.validate_status_update), (DoctorCreateIn, old.validate_doctor_create)]
-    for schema, fn in pairs:
-        assert_parity(schema, fn, [x for x in NOT_OBJECTS if x is not None])
+@pytest.mark.parametrize('schema, payload, expected', ERROR_CASES)
+def test_error_messages_match_flask(schema, payload, expected):
+    assert new_errors(schema, payload) == expected
 
 
-def test_register_parity():
-    payloads = [{}] + [
-        {k: v for k, v in (('full_name', n), ('email', e), ('password', p)) if v is not None}
-        for n, e, p in itertools.product(NAMES, EMAILS, NEW_PASSWORDS)
-    ]
-    assert_parity(RegisterIn, old.validate_register, payloads)
+@pytest.mark.parametrize('schema, payload', [
+    (RegisterIn, register()), (LoginIn, {'email': 'a@b.c', 'password': 'x'}), (BookIn, book()),
+    (AppointmentPatchIn, {'reason': 'x'}), (StatusUpdateIn, {'status': 'confirmed'}), (DoctorCreateIn, DOCTOR),
+])
+def test_valid_payloads_pass(schema, payload):
+    assert new_errors(schema, payload) == {}
 
 
-def test_login_parity():
-    payloads = [{}] + [
-        {'email': e, 'password': p} for e, p in itertools.product(EMAILS, [None, '', 'x', 'secret123'])
-    ]
-    assert_parity(LoginIn, old.validate_login, payloads)
-
-
-def test_book_parity():
-    payloads = [{}] + [
-        {'doctor_id': d, 'date': dt, 'time': t, 'reason': 'Đau răng'}
-        for d, dt, t in itertools.product(IDS, DATES, TIMES)
-    ]
-    assert_parity(BookIn, old.validate_appointment, payloads)
-
-
-def test_patch_parity():
-    payloads = [{}, {'other': 1}, {'reason': 'x'}, {'reason': None}, {'doctor_id': None}] + [
-        {k: v for k, v in (('doctor_id', d), ('date', dt), ('time', t)) if v != 'OMIT'}
-        for d, dt, t in itertools.product(IDS + ['OMIT'], DATES + ['OMIT'], TIMES + ['OMIT'])
-    ]
-    assert_parity(AppointmentPatchIn, old.validate_appointment_update, payloads)
-
-
-def test_status_parity():
-    statuses = [None, '', 'confirmed', 'COMPLETED', 'Cancelled', 'pending', 'DONE', 1, ['PENDING']]
-    assert_parity(StatusUpdateIn, old.validate_status_update, [{}] + [{'status': s} for s in statuses])
-
-
-def test_doctor_create_parity():
-    base = {'full_name': 'BS. Test', 'email': 'bs@clinic.com', 'password': '123456', 'specialty_id': 1}
-    payloads = [{}, base] + \
-        [{**base, 'full_name': n} for n in NAMES] + \
-        [{**base, 'email': e} for e in EMAILS] + \
-        [{**base, 'password': p} for p in NEW_PASSWORDS] + \
-        [{**base, 'specialty_id': s} for s in IDS] + \
-        [{**base, 'experience': x} for x in [None, 0, 5, '7', -1, 'abc', 2.5, []]] + \
-        [{k: v for k, v in base.items() if k != 'specialty_id'}]
-    assert_parity(DoctorCreateIn, old.validate_doctor_create, payloads)
+@pytest.mark.parametrize('schema', ALL_SCHEMAS)
+@pytest.mark.parametrize('body', [[], [1, 2], 'abc', 123, True])
+def test_body_must_be_object_everywhere(schema, body):
+    assert new_errors(schema, body) == {'body': 'Request body must be a JSON object'}
 
 
 def test_past_datetime_message_and_key():

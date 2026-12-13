@@ -1,4 +1,4 @@
-TỔNG HỢP CHUYỂN BACKEND TỪ FLASK SANG FASTAPI - GIAI ĐOẠN 0 ĐẾN 6
+TỔNG HỢP CHUYỂN BACKEND TỪ FLASK SANG FASTAPI - GIAI ĐOẠN 0 ĐẾN 7
 =================================================================
 
 Nhánh: feat/backend-fastapi (chỉ có ở máy, chưa push)
@@ -9,6 +9,9 @@ Các commit:
   84f21b0  Giai đoạn 1 - tách tầng database khỏi Flask
   4c160d5  Giai đoạn 2 - xử lý lỗi thống nhất + schema Pydantic
   397d822  Giai đoạn 3 - xác thực bằng dependency của FastAPI
+  50cc8c4  Giai đoạn 4 - route + app FastAPI
+  f40d6bc  Giai đoạn 5 - Socket.IO dạng ASGI
+  1ac0f99  Giai đoạn 6 - VNPay + tổ chức lại thư mục backend
 
 
 -----------------------------------------------------------------
@@ -217,6 +220,21 @@ Chạy thật bằng uvicorn: tạo URL -> IPN giả lập có chữ ký -> lị
 Kết quả: 173 passed, toàn bộ test (kể cả thanh toán).
 
 -----------------------------------------------------------------
+GIAI ĐOẠN 7 - DỌN TEST
+-----------------------------------------------------------------
+- Xoá tests/legacy_validation.py (bản validation.py của Flask).
+- tests/test_schemas.py: bỏ phần so khớp hàng nghìn tổ hợp với bản cũ, thay bằng
+  38 ca cố định, mỗi câu lỗi của bản Flask có 1 ca (đã kiểm tra khớp 100% với
+  bản cũ trước khi xoá). Thêm test payload hợp lệ và body không phải object
+  cho cả 6 schema.
+- httpx -> httpx2 (requirements.txt + tests/test_sockets.py): hết cảnh báo
+  "Using httpx with starlette.testclient is deprecated".
+- tests/test_auth_deps.py: SECRET dài 70 byte -> hết cảnh báo khoá HS512 quá ngắn.
+- Chạy test không còn cảnh báo nào.
+
+Kết quả: 240 passed (toàn bộ, có TEST_DATABASE_URL), 0 cảnh báo.
+
+-----------------------------------------------------------------
 CẤU TRÚC THƯ MỤC BACKEND (sau khi tổ chức lại)
 -----------------------------------------------------------------
 backend/
@@ -245,18 +263,19 @@ backend/
       sockets.py         Socket.IO server, kiểm tra JWT khi kết nối
       vnpay.py           ký / kiểm tra chữ ký VNPay
   scripts/seed.py        python scripts/seed.py  (tạo bảng + dữ liệu mẫu)
-  tests/                 test (legacy_validation.py: bản Flask cũ, chỉ để so khớp)
+  tests/                 test (pytest)
   run.py                 python run.py  (chạy server)
 
 Đổi tên / dời file: config, errors -> core/; auth -> core/security.py + api/deps.py;
 database, models -> db/; schemas -> schemas/requests.py; routes -> api/ (5 file);
 payment -> api/; vnpay, lock, realtime, sockets -> services/; extensions.py gộp vào
-services/lock.py và services/realtime.py; seed.py -> scripts/; validation.py -> tests/.
+services/lock.py và services/realtime.py; seed.py -> scripts/; validation.py -> tests/legacy_validation.py (đã xoá ở Giai đoạn 7).
 
 -----------------------------------------------------------------
 KẾT QUẢ TEST
 -----------------------------------------------------------------
-  Có TEST_DATABASE_URL: 173 passed (toàn bộ, kể cả thanh toán)
+  Có TEST_DATABASE_URL: 240 passed (toàn bộ, kể cả thanh toán)
+  Không có:             139 passed, 101 skipped
 
 Lệnh chạy test (trong thư mục backend):
   .venv/bin/python -m pytest -q tests
@@ -270,13 +289,11 @@ Lệnh chạy test (trong thư mục backend):
 -----------------------------------------------------------------
 CÒN LẠI
 -----------------------------------------------------------------
-Giai đoạn 7: dọn test (xoá validation.py + test so khớp, cảnh báo httpx)
-Giai đoạn 8: chạy bằng uvicorn, cập nhật README / deploy
-Sau cùng: xoá khối Flask trong requirements.txt và validation.py
+Giai đoạn 8: chạy bằng uvicorn, cập nhật README / deploy, CI
+  (workflow còn biến FLASK_DEBUG -> đổi thành DEBUG)
 
 Vấn đề đã biết, xử lý sau:
   - Một lịch hẹn có thể bị thanh toán hai lần (nhiều đơn VNPay).
   - create_doctor chưa nằm trong một transaction.
-  - Cảnh báo httpx/TestClient sắp bị bỏ (cần httpx2).
   - query_db đổi mọi dấu ? thành %s (dễ lỗi với LIKE '%...').
   - Bác sĩ 7, 8 chưa có ảnh; ảnh nguyen-van-an.png đang bị xoá.
