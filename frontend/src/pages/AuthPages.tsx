@@ -10,7 +10,7 @@ const AuthLayout = ({ title, lead, children, footer }: { title: string; lead: st
   <div className="auth">
     <aside className="auth-side" aria-hidden="true">
       <img src="/images/logo.webp" alt="" width={64} height={64} />
-      <p className="auth-side-title">Phòng khám Đa khoa Group 9</p>
+      <p className="auth-side-title">Phòng Khám Đa Khoa Tình Dũng</p>
       <ul>
         <li>Sáu chuyên khoa, mỗi khoa có bác sĩ phụ trách riêng</li>
         <li>Giữ giờ khám bằng 50.000đ đặt cọc qua mã QR</li>

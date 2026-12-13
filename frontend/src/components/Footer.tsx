@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
 
 export const CLINIC = {
-  name: 'Phòng khám Đa khoa Group 9',
-  address: '123 Đường Y Dược, Hoàn Kiếm, Hà Nội',
+  name: 'Phòng Khám Đa Khoa Tình Dũng',
+  address: '868 Quỳnh Ngọc, Quỳnh Hải, Nghệ An',
   hours: [
     { days: 'Thứ Hai – Thứ Sáu', time: '07:30 – 20:00' },
     { days: 'Thứ Bảy, Chủ Nhật', time: '08:00 – 17:30' }
