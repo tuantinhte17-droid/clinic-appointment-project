@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import DoctorRow from '../components/DoctorRow';
+import { useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
+import DoctorCard from '../components/site/DoctorCard';
+import PageBanner from '../components/site/PageBanner';
 import { Alert, Loading } from '../components/ui';
 import { api, errorMessage } from '../services/api';
 import type { Doctor, Specialty } from '../types';
@@ -13,7 +15,12 @@ const Doctors = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [specialty, setSpecialty] = useState<string>(ALL);
+  const [searchParams] = useSearchParams();
+  const fromUrl = searchParams.get('specialty') ?? ALL;
+  const [specialty, setSpecialty] = useState<string>(fromUrl);
+
+  // Chọn chuyên khoa từ menu header khi đang ở sẵn trang này
+  useEffect(() => setSpecialty(fromUrl), [fromUrl]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -58,11 +65,13 @@ const Doctors = () => {
   };
 
   return (
+    <>
+      <PageBanner
+        title="Đội ngũ bác sĩ"
+        lead="Bác sĩ chuyên khoa giàu kinh nghiệm. Chọn bác sĩ theo chuyên khoa rồi đặt lịch khám trực tuyến."
+        crumbs={[{ label: 'Đội ngũ bác sĩ' }]}
+      />
     <div className="container page">
-      <header className="page-head">
-        <h1>Đội ngũ bác sĩ</h1>
-        <p className="lead">Chọn bác sĩ theo chuyên khoa rồi đặt lịch khám trực tuyến.</p>
-      </header>
 
       <div className="filters">
         <label className="search" htmlFor="doctor-search">
@@ -117,18 +126,24 @@ const Doctors = () => {
       {!loading &&
         !error &&
         groups.map(([name, list]) => (
-          <section key={name} className="roster-group">
-            <h2 className="roster-group-title">
-              {name} <span>{list.length} bác sĩ</span>
+          <section key={name} className="mt-10 first-of-type:mt-6">
+            <h2 className="mb-6 flex items-baseline gap-3 border-b-2 border-border pb-3 text-xl font-bold uppercase text-brand">
+              <span className="relative after:absolute after:-bottom-[14px] after:left-0 after:h-0.5 after:w-full after:bg-care after:content-['']">
+                Khoa {name}
+              </span>
+              <span className="text-sm font-medium normal-case text-muted-foreground">{list.length} bác sĩ</span>
             </h2>
-            <ul className="roster">
+            <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {list.map((d) => (
-                <DoctorRow key={d.id} doctor={d} />
+                <li key={d.id}>
+                  <DoctorCard doctor={d} />
+                </li>
               ))}
             </ul>
           </section>
         ))}
     </div>
+    </>
   );
 };
 

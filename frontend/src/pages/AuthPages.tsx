@@ -13,18 +13,18 @@ const AuthLayout = ({ title, lead, children, footer }: { title: string; lead: st
       <p className="auth-side-title">Phòng Khám Đa Khoa Tình Dũng</p>
       <ul>
         <li>Sáu chuyên khoa, mỗi khoa có bác sĩ phụ trách riêng</li>
-        <li>Giữ giờ khám bằng 50.000đ đặt cọc qua mã QR</li>
+        <li>Giữ giờ khám bằng khoản đặt cọc qua VNPay</li>
         <li>Nhận xác nhận ngay khi thanh toán xong</li>
       </ul>
     </aside>
-    <main className="auth-main">
+    <div className="auth-main">
       <div className="auth-card">
         <h1>{title}</h1>
         <p className="lead">{lead}</p>
         {children}
         <p className="auth-foot">{footer}</p>
       </div>
-    </main>
+    </div>
   </div>
 );
 
