@@ -153,8 +153,7 @@
 .skeleton {
   display: block;
   border-radius: var(--r-sm);
-  background: linear-gradient(90deg, #e9eff5 0%, #f5f8fb 40%, #e9eff5 80%) 0 0 /
-    300% 100%;
+  background: linear-gradient(90deg, #e9eff5 0%, #f5f8fb 40%, #e9eff5 80%) 0 0 / 300% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
 }
 .skeleton-circle {
@@ -202,4 +201,87 @@
   display: grid;
   flex: 1;
   gap: var(--space-2);
+}
+
+/* ================= Thông báo trong trang ================= */
+.alert {
+  animation: alert-in 0.3s var(--ease);
+}
+@keyframes alert-in {
+  from {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+}
+
+/* Spinner nhỏ nằm trong nút */
+.spinner-sm {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+  border-color: currentColor;
+  border-top-color: transparent;
+}
+
+/* ================= Trang đặt lịch ================= */
+.booking-form {
+  border-color: color-mix(in srgb, var(--line) 70%, transparent);
+  box-shadow: var(--shadow-card);
+}
+.slip {
+  box-shadow: 0 24px 48px -28px rgba(14, 42, 71, 0.8);
+}
+.slip .btn-primary {
+  box-shadow: none;
+}
+
+/* Đổi giờ / ngày: số trên phiếu lật lên nhẹ */
+.slip-flip {
+  display: inline-block;
+  animation: slip-flip 0.32s var(--ease-spring);
+}
+@keyframes slip-flip {
+  from {
+    transform: translateY(35%);
+    opacity: 0;
+  }
+}
+
+/* Đổi ngày: các mốc giờ hiện lần lượt từ trái sang phải */
+.ruler-pick .ruler-slot {
+  animation: slot-in 0.36s var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 22ms);
+}
+@keyframes slot-in {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+}
+/* Giờ được chọn: khối mọc lên có độ nảy */
+.ruler-marker::before {
+  transition:
+    height 0.3s var(--ease-spring),
+    background-color var(--dur-fast) var(--ease);
+}
+button.ruler-slot:active:not(:disabled) .ruler-marker::before {
+  height: 20px;
+}
+.ruler-slot.is-past {
+  opacity: 0.55;
+}
+
+/* Khung xương trang đặt lịch */
+.booking-skeleton {
+  display: grid;
+  gap: var(--space-3);
+}
+.booking-skeleton .quickbook-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.slip-skeleton .skeleton {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.18) 40%, rgba(255, 255, 255, 0.08) 80%) 0
+    0 / 300% 100%;
 }

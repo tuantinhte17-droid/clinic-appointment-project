@@ -29,9 +29,9 @@ import type { Role } from '@/types';
 const ROLE_LABEL: Record<Role, string> = { PATIENT: 'Bệnh nhân', DOCTOR: 'Bác sĩ', ADMIN: 'Quản trị viên' };
 
 const navLink =
-  'relative flex h-full items-center whitespace-nowrap px-3 text-[0.9375rem] font-medium text-ink transition-colors hover:text-brand xl:px-4';
+  'relative flex h-full items-center whitespace-nowrap px-3 text-[0.9375rem] font-medium text-ink transition-colors hover:text-brand xl:px-2.5 xl:text-sm 2xl:px-3.5 2xl:text-[0.9375rem]';
 const activeBar =
-  "after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-t after:bg-brand after:content-['']";
+  "after:absolute after:inset-x-3 xl:after:inset-x-2.5 2xl:after:inset-x-3.5 after:bottom-0 after:h-[3px] after:rounded-t after:bg-brand after:content-['']";
 
 const SiteHeader = () => {
   const { user, role, isAuthenticated, logout } = useAuth();
@@ -126,7 +126,7 @@ const SiteHeader = () => {
       {/* ---------- Thanh chính (dính trên cùng) ---------- */}
       <header className="sticky top-0 z-40">
       <div className={cn('border-b border-border bg-white transition-shadow', scrolled && 'shadow-[0_6px_24px_-12px_rgba(14,42,71,0.25)]')}>
-        <div className="container flex h-[72px] items-center gap-4">
+        <div className="container flex h-[72px] items-center gap-4 xl:max-w-[1280px] 2xl:max-w-[1400px]">
           <Link to={homeFor(role)} className="flex shrink-0 items-center gap-3 text-ink no-underline hover:text-ink">
             <img src="/images/logo.webp" alt="" width={48} height={48} className="size-12" />
             <span className="flex flex-col leading-tight">
@@ -215,10 +215,13 @@ const SiteHeader = () => {
           {!isStaff && (
             <Link
               to="/#dat-lich"
-              className="ml-auto hidden shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-care px-5 py-2.5 text-sm font-semibold uppercase tracking-wide text-white shadow-[0_8px_20px_-8px_rgba(30,138,60,0.7)] transition-colors hover:bg-[#176d30] hover:text-white sm:inline-flex xl:ml-2"
+              className="ml-auto hidden shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-care px-5 py-2.5 text-sm xl:px-4 2xl:px-5 font-semibold uppercase tracking-wide text-white shadow-[0_8px_20px_-8px_rgba(30,138,60,0.7)] transition-colors hover:bg-[#176d30] hover:text-white sm:inline-flex xl:ml-2"
             >
               <CalendarCheck className="size-4" aria-hidden="true" />
-              Đặt lịch khám
+              {/* Đã đăng nhập thì menu thêm "Lịch hẹn của tôi": rút gọn chữ ở 1280–1535px cho vừa */}
+              <span>
+                Đặt lịch<span className={cn(role === 'PATIENT' && 'xl:hidden 2xl:inline')}> khám</span>
+              </span>
             </Link>
           )}
 

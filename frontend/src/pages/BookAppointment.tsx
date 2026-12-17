@@ -1,8 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import DayRuler from '../components/DayRuler';
 import Icon from '../components/Icon';
-import { Alert, Avatar, Loading } from '../components/ui';
+import { Alert, Avatar, Skeleton } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api, errorMessage, isApiError } from '../services/api';
 import type { Doctor } from '../types';
@@ -17,6 +17,38 @@ import {
   relativeDay
 } from '../utils/datetime';
 import { getDoctorImage, isDoctorAvailable } from '../utils/doctorImages';
+
+/** Khung xương đúng bố cục trang đặt lịch, để lúc dữ liệu về trang không bị nhảy. */
+const BookingSkeleton = () => (
+  <div className="container page" role="status" aria-live="polite" aria-label="Đang chuẩn bị trang đặt lịch…">
+    <Skeleton style={{ width: 120, height: 14 }} />
+    <div className="page-head">
+      <Skeleton style={{ width: 260, height: 34, marginTop: 12 }} />
+      <Skeleton style={{ width: '60%', maxWidth: 460, height: 14, marginTop: 12 }} />
+    </div>
+    <div className="booking">
+      <div className="booking-form booking-skeleton">
+        <Skeleton style={{ width: 90, height: 14 }} />
+        <div className="quickbook-days">
+          {Array.from({ length: 5 }, (_, i) => (
+            <Skeleton key={i} style={{ width: 92, height: 54 }} />
+          ))}
+        </div>
+        <Skeleton style={{ width: 80, height: 14, marginTop: 32 }} />
+        <Skeleton style={{ height: 96 }} />
+        <Skeleton style={{ width: 90, height: 14, marginTop: 32 }} />
+        <Skeleton style={{ height: 84 }} />
+      </div>
+      <div className="slip slip-skeleton">
+        <Skeleton style={{ width: 120, height: 12 }} />
+        <Skeleton style={{ width: 170, height: 56, margin: '16px 0 10px' }} />
+        <Skeleton style={{ width: 150, height: 12 }} />
+        <Skeleton style={{ height: 48, marginTop: 28 }} />
+        <Skeleton style={{ height: 52, marginTop: 28 }} />
+      </div>
+    </div>
+  </div>
+);
 
 /** Lấy ngày/giờ gợi ý từ URL (?date=&time=) nếu hợp lệ */
 const initialSlot = (params: URLSearchParams) => {
@@ -40,6 +72,14 @@ const BookAppointment = () => {
 
   const [{ date, time }, setSlot] = useState(() => initialSlot(params));
   const [reason, setReason] = useState('');
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  // Lỗi hiện ở đầu form: cuộn tới để người dùng thấy (nút Đặt lịch nằm ở phiếu bên phải / cuối trang)
+  useEffect(() => {
+    if (!error || !errorRef.current) return;
+    const r = errorRef.current.getBoundingClientRect();
+    if (r.top < 90 || r.bottom > window.innerHeight) errorRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [error]);
 
   useEffect(() => {
     let ignore = false;
@@ -88,7 +128,7 @@ const BookAppointment = () => {
     }
   };
 
-  if (loading) return <Loading message="Đang chuẩn bị trang đặt lịch…" />;
+  if (loading) return <BookingSkeleton />;
 
   const available = doctor ? isDoctorAvailable(doctor.available) : false;
   const slotValid = !isSlotPast(date, time);
@@ -107,7 +147,7 @@ const BookAppointment = () => {
 
       <div className="booking">
         <form id="booking-form" className="booking-form" onSubmit={handleSubmit}>
-          {error && <Alert>{error}</Alert>}
+          <div ref={errorRef}>{error && <Alert key={error}>{error}</Alert>}</div>
 
           <fieldset className="booking-step">
             <legend>Ngày khám</legend>
@@ -140,7 +180,8 @@ const BookAppointment = () => {
 
           <fieldset className="booking-step">
             <legend>Giờ khám</legend>
-            <DayRuler date={date} value={time} onSelect={(t) => setSlot({ date, time: t })} disabled={submitting} />
+            {/* key theo ngày: đổi ngày thì các mốc giờ hiện lại lần lượt */}
+            <DayRuler key={date} date={date} value={time} onSelect={(t) => setSlot({ date, time: t })} disabled={submitting} />
           </fieldset>
 
           <fieldset className="booking-step">
@@ -161,9 +202,15 @@ const BookAppointment = () => {
 
         <aside className="slip" aria-label="Phiếu khám dự kiến">
           <p className="slip-title">Phiếu khám dự kiến</p>
-          <p className="slip-time">{slotValid ? time : '--:--'}</p>
+          <p className="slip-time" aria-live="polite">
+            <span key={slotValid ? time : 'none'} className="slip-flip">
+              {slotValid ? time : '--:--'}
+            </span>
+          </p>
           <p className="slip-date">
-            {relativeDay(date)}, {formatDateVN(date)}
+            <span key={date} className="slip-flip">
+              {relativeDay(date)}, {formatDateVN(date)}
+            </span>
           </p>
           {doctor && (
             <div className="slip-doctor">
@@ -190,7 +237,13 @@ const BookAppointment = () => {
             className="btn btn-primary btn-lg btn-block"
             disabled={submitting || !doctor || !available || !slotValid}
           >
-            {submitting ? 'Đang đặt lịch…' : 'Đặt lịch'}
+            {submitting ? (
+              <>
+                <span className="spinner spinner-sm" aria-hidden="true" /> Đang đặt lịch…
+              </>
+            ) : (
+              'Đặt lịch'
+            )}
           </button>
           <p className="slip-hint">Sau khi đặt, bạn quét mã QR để đặt cọc. Lịch được xác nhận ngay khi nhận tiền.</p>
         </aside>
