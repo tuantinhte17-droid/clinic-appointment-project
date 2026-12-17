@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import Icon from '../components/Icon';
-import { Alert, Field, Loading, Modal, StatusTag, Toast, type Notice } from '../components/ui';
+import { Alert, Field, SkeletonList, Modal, StatusTag, Toast, type Notice } from '../components/ui';
 import { api, errorMessage, isApiError } from '../services/api';
 import type { Appointment, Doctor, Patient, Specialty } from '../types';
 import { formatDateVN } from '../utils/datetime';
@@ -97,7 +97,7 @@ const AdminDashboard = () => {
         ))}
       </div>
 
-      {loading && <Loading message="Đang tải dữ liệu…" />}
+      {loading && <SkeletonList count={5} label="Đang tải dữ liệu…" />}
 
       {!loading && error && (
         <Alert>

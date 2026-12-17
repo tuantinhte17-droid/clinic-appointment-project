@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
 import DoctorCard from '../components/site/DoctorCard';
 import PageBanner from '../components/site/PageBanner';
-import { Alert, Loading } from '../components/ui';
+import { Alert, SkeletonList } from '../components/ui';
 import { api, errorMessage } from '../services/api';
 import type { Doctor, Specialty } from '../types';
 
@@ -102,7 +102,7 @@ const Doctors = () => {
         </div>
       </div>
 
-      {loading && <Loading message="Đang tải danh sách bác sĩ…" />}
+      {loading && <SkeletonList variant="cards" count={8} label="Đang tải danh sách bác sĩ…" />}
 
       {!loading && error && (
         <Alert>

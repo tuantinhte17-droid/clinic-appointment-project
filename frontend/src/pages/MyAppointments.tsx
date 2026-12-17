@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AppointmentCard from '../components/AppointmentCard';
 import DayRuler from '../components/DayRuler';
 import PaymentModal from '../components/PaymentModal';
-import { Alert, Field, Loading, Modal, Toast, type Notice } from '../components/ui';
+import { Alert, Field, SkeletonList, Modal, Toast, type Notice } from '../components/ui';
 import { api, errorMessage, isApiError } from '../services/api';
 import { createSocket } from '../services/socket';
 import type {
@@ -178,7 +178,7 @@ const MyAppointments = () => {
         </Link>
       </header>
 
-      {loading && <Loading message="Đang tải lịch hẹn…" />}
+      {loading && <SkeletonList count={3} label="Đang tải lịch hẹn…" />}
 
       {!loading && error && (
         <Alert>

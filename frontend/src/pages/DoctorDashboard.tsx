@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import DayRuler, { type RulerMark } from '../components/DayRuler';
-import { Alert, Field, Loading, Modal, StatusTag, Toast, type Notice } from '../components/ui';
+import { Alert, Field, SkeletonList, Modal, StatusTag, Toast, type Notice } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api, errorMessage } from '../services/api';
 import { createSocket } from '../services/socket';
@@ -206,7 +206,7 @@ const DoctorDashboard = () => {
         </ul>
       </section>
 
-      {loading && <Loading message="Đang tải lịch khám…" />}
+      {loading && <SkeletonList count={5} label="Đang tải lịch khám…" />}
 
       {!loading && error && (
         <Alert>

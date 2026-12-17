@@ -39,7 +39,7 @@ const PaymentModal = ({ appointment, onClose, onRefresh }: Props) => {
   };
 
   return (
-    <Modal title={`Đặt cọc cho lịch hẹn #${appointment.id}`} onClose={() => !redirecting && onClose()}>
+    <Modal title={`Đặt cọc cho lịch hẹn #${appointment.id}`} onClose={onClose} closable={!redirecting}>
       <p className="pay-summary">
         {appointment.doctor_name || `Bác sĩ #${appointment.doctor_id}`}, {appointment.time} ngày{' '}
         {formatDateVN(appointment.date)}
