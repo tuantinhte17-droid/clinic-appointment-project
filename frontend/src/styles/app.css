@@ -11,6 +11,7 @@
 @import './base.css' layer(legacy);
 @import './components.css' layer(legacy);
 @import './pages.css' layer(legacy);
+@import './feel.css' layer(legacy);
 
 @custom-variant dark (&:is(.dark *));
 

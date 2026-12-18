@@ -1,10 +1,40 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Icon from '../components/Icon';
-import { Alert, Avatar, Loading } from '../components/ui';
+import { Alert, Avatar, Skeleton } from '../components/ui';
 import { api, errorMessage, isApiError } from '../services/api';
 import type { Doctor } from '../types';
 import { getDoctorImage, isDoctorAvailable } from '../utils/doctorImages';
+
+/** Khung xương đúng bố cục hồ sơ bác sĩ (ảnh tròn, phần giới thiệu, cột thông tin khám). */
+const ProfileSkeleton = () => (
+  <div className="profile" role="status" aria-live="polite" aria-label="Đang tải hồ sơ…">
+    <div className="profile-head">
+      <Skeleton className="skeleton-circle" style={{ width: 168, height: 168 }} />
+      <div className="profile-skeleton-intro">
+        <Skeleton style={{ width: 110, height: 14 }} />
+        <Skeleton style={{ width: '70%', maxWidth: 380, height: 36 }} />
+        <Skeleton style={{ width: 150, height: 14 }} />
+        <Skeleton style={{ width: 220, height: 14 }} />
+        <Skeleton style={{ width: 210, height: 52, marginTop: 8 }} />
+      </div>
+    </div>
+    <div className="profile-body">
+      <div className="profile-skeleton-lines">
+        <Skeleton style={{ width: 120, height: 20, marginBottom: 6 }} />
+        {['100%', '96%', '92%', '98%', '60%'].map((w, i) => (
+          <Skeleton key={i} style={{ width: w, height: 13 }} />
+        ))}
+      </div>
+      <div className="profile-skeleton-lines">
+        <Skeleton style={{ width: 140, height: 20, marginBottom: 6 }} />
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} style={{ height: 38 }} />
+        ))}
+      </div>
+    </div>
+  </div>
+);
 
 const DoctorDetail = () => {
   const { id = '' } = useParams();
@@ -40,7 +70,7 @@ const DoctorDetail = () => {
         <Icon name="arrowLeft" size={16} /> Danh sách bác sĩ
       </Link>
 
-      {loading && <Loading message="Đang tải hồ sơ…" />}
+      {loading && <ProfileSkeleton />}
 
       {!loading && error && (
         <Alert>
@@ -101,7 +131,7 @@ const DoctorDetail = () => {
                 </div>
                 <div>
                   <dt>Đặt cọc giữ chỗ</dt>
-                  <dd>50.000đ qua mã QR</dd>
+                  <dd>20.000đ qua mã QR</dd>
                 </div>
                 <div>
                   <dt>Nơi khám</dt>

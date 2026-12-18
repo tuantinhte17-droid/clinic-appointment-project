@@ -5,12 +5,6 @@ import { formatDateVN } from '../utils/datetime';
 import Icon from './Icon';
 import { Alert, Modal } from './ui';
 
-/**
- * Đặt cọc qua cổng thanh toán VNPay.
- * 1. POST /api/payment/vnpay/create/:id -> payment_url, chuyển trình duyệt sang VNPay
- * 2. VNPay gọi IPN backend -> lịch chuyển sang CONFIRMED và bắn socket "payment_success"
- * 3. VNPay chuyển trình duyệt về /my-appointments?payment=success|failed&appointment=<id>
- */
 interface Props {
   appointment: Appointment;
   onClose: () => void;
@@ -39,7 +33,7 @@ const PaymentModal = ({ appointment, onClose, onRefresh }: Props) => {
   };
 
   return (
-    <Modal title={`Đặt cọc cho lịch hẹn #${appointment.id}`} onClose={() => !redirecting && onClose()}>
+    <Modal title={`Đặt cọc cho lịch hẹn #${appointment.id}`} onClose={onClose} closable={!redirecting}>
       <p className="pay-summary">
         {appointment.doctor_name || `Bác sĩ #${appointment.doctor_id}`}, {appointment.time} ngày{' '}
         {formatDateVN(appointment.date)}

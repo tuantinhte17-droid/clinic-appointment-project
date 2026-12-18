@@ -1,394 +1,352 @@
-import { CalendarDays, Clock, MapPin, UserRound } from 'lucide-react';
-import { motion, useReducedMotion, type Variants } from 'motion/react';
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import DayRuler from '@/components/DayRuler';
-import DoctorRow from '@/components/DoctorRow';
-import Footer, { CLINIC } from '@/components/Footer';
-import { Avatar, Loading } from '@/components/ui';
-import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { ArrowRight, Award, BadgeCheck, CalendarCheck, Clock, HeartPulse, Hospital, Phone, Stethoscope, Users } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import DoctorCard from '@/components/site/DoctorCard';
+import HeroCarousel from '@/components/site/HeroCarousel';
+import QuickBooking from '@/components/site/QuickBooking';
+import SectionHeading from '@/components/site/SectionHeading';
 import { useAuth } from '@/context/AuthContext';
-import { cn } from '@/lib/utils';
-import { api } from '@/services/api';
-import type { Doctor } from '@/types';
-import {
-  addDays,
-  firstBookableDate,
-  formatDateVN,
-  getDefaultTime,
-  isSlotPast,
-  localToday,
-  relativeDay
-} from '@/utils/datetime';
-import { getDoctorImage, isDoctorAvailable } from '@/utils/doctorImages';
+import { CLINIC, HEALTH_TIPS, SERVICES, STEPS, specialtyIcon, telHref } from '@/data/clinic';
+import { useDoctors, useSpecialties } from '@/hooks/useClinicData';
 
-const STEPS = [
-  { title: 'Chọn bác sĩ', text: 'Lọc theo chuyên khoa hoặc tìm theo tên bác sĩ.' },
-  { title: 'Chọn giờ trên thước', text: 'Ca sáng 08:00–10:30, ca chiều 14:00–16:30, mỗi lượt 30 phút.' },
-  { title: 'Đặt cọc 50.000đ', text: 'Quét mã QR bằng app ngân hàng. Lịch được xác nhận ngay khi nhận tiền.' },
-  { title: 'Đến khám', text: 'Có mặt trước 10–15 phút, đọc mã lịch hẹn ở quầy tiếp đón.' }
-];
-
-const fieldLabel = 'mb-2 block text-sm font-medium text-muted-foreground';
+/** Hiện dần khi cuộn tới (tắt nếu người dùng chọn giảm chuyển động). */
+const Reveal = ({ children, delay = 0, className }: { children: ReactNode; delay?: number; className?: string }) => {
+  const reduce = useReducedMotion() ?? false;
+  return (
+    <motion.div
+      className={className}
+      initial={reduce ? false : { opacity: 0, y: 24 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-60px' }}
+      transition={{ duration: 0.55, delay, ease: [0.2, 0.7, 0.2, 1] }}
+    >
+      {children}
+    </motion.div>
+  );
+};
 
 const Home = () => {
   const { user } = useAuth();
-  const navigate = useNavigate();
-  const reduceMotion = useReducedMotion() ?? false;
+  const { doctors, loading } = useDoctors();
+  const specialties = useSpecialties();
 
-  const [doctors, setDoctors] = useState<Doctor[]>([]);
-  const [loading, setLoading] = useState(true);
+  const doctorCount = (specialtyId: number) => doctors.filter((d) => d.specialty_id === specialtyId).length;
+  const specialtyIdFor = (keyword?: string) =>
+    keyword ? specialties.find((s) => s.name.toLowerCase().includes(keyword))?.id : undefined;
+  const years = new Date().getFullYear() - CLINIC.founded;
 
-  const [specialty, setSpecialty] = useState<string>('');
-  const [doctorId, setDoctorId] = useState<number | null>(null);
-  const [date, setDate] = useState(firstBookableDate);
-  const [time, setTime] = useState(() => getDefaultTime(firstBookableDate()));
-
-  useEffect(() => {
-    api
-      .getDoctors()
-      .then((list) => setDoctors(list || []))
-      .catch(() => setDoctors([]))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const bookable = useMemo(() => doctors.filter((d) => isDoctorAvailable(d.available)), [doctors]);
-  const specialties = useMemo(() => Array.from(new Set(bookable.map((d) => d.specialty_name))), [bookable]);
-
-  // Chọn sẵn chuyên khoa đầu tiên khi có dữ liệu
-  useEffect(() => {
-    if (!specialty && specialties.length) setSpecialty(specialties[0]);
-  }, [specialties, specialty]);
-
-  const inSpecialty = bookable.filter((d) => d.specialty_name === specialty);
-  const doctor = inSpecialty.find((d) => d.id === doctorId) ?? inSpecialty[0] ?? null;
-
-  const today = localToday();
-  const dayChoices = [today, addDays(today, 1), addDays(today, 2)];
-  const customDate = !dayChoices.includes(date);
-
-  const pickDate = (d: string) => {
-    setDate(d);
-    if (isSlotPast(d, time)) setTime(getDefaultTime(d));
-  };
-
-  const goBook = () => {
-    if (!doctor) return;
-    navigate(`/book/${doctor.id}?date=${date}&time=${encodeURIComponent(time)}`);
-  };
-
-  const slotValid = !isSlotPast(date, time);
-
-  // Một chuỗi chuyển động duy nhất khi tải trang: chữ hiện lần lượt, logo 3D nổi lên
-  const intro: Variants = {
-    hidden: {},
-    show: { transition: { staggerChildren: reduceMotion ? 0 : 0.08 } }
-  };
-  const rise: Variants = {
-    hidden: reduceMotion ? { opacity: 1 } : { opacity: 0, y: 18 },
-    show: { opacity: 1, y: 0, transition: { duration: 0.6, ease: [0.2, 0.7, 0.2, 1] } }
-  };
+  const highlights = [
+    { icon: CalendarCheck, title: 'Đặt lịch online', text: 'Chọn giờ khám ngay trên web', to: '/#dat-lich' },
+    { icon: Stethoscope, title: 'Bác sĩ chuyên khoa', text: 'Hồ sơ rõ ràng, chọn bác sĩ bạn tin', to: '/doctors' },
+    { icon: Clock, title: 'Giờ làm việc', text: `${CLINIC.hours[0].time} (T2–T6)`, to: '/#lien-he' },
+    { icon: Phone, title: 'Hotline tư vấn', text: CLINIC.hotline, href: telHref }
+  ];
 
   return (
-    <div className="bg-background font-sans text-foreground">
-      {/* ---------- Hero ---------- */}
-      <section className="relative isolate overflow-hidden pb-32 pt-14 lg:min-h-[620px] lg:pb-44 lg:pt-24">
-        {/* Ảnh phòng khám làm nền, mờ dần sang trái để nối vào phần chữ.
-            Có ảnh chụp phòng khám thật thì thay file public/images/clinic-hero.jpg (ảnh ngang, rộng ~2000px). */}
-        <motion.img
-          src="/images/clinic-hero.jpg"
-          alt=""
-          aria-hidden="true"
-          initial={reduceMotion ? false : { opacity: 0, scale: 1.06 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 1.2, ease: [0.2, 0.7, 0.2, 1] }}
-          className="absolute inset-y-0 right-0 -z-10 h-full w-full object-cover object-[70%_center] lg:w-[68%]"
-        />
-        {/* Lớp phủ: điện thoại phủ đều cho dễ đọc; màn rộng chuyển màu từ trái sang phải */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 -z-10 bg-background/85 lg:bg-transparent lg:bg-[linear-gradient(90deg,var(--background)_0%,var(--background)_34%,rgb(242_246_249/0.75)_52%,rgb(242_246_249/0)_80%)]"
-        />
-        {/* Mờ dần xuống dưới để khung đặt lịch nổi lên liền mạch */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 -z-10 h-40 bg-[linear-gradient(to_top,var(--background),transparent)]"
-        />
+    <div className="bg-white font-sans text-foreground">
+      <HeroCarousel />
 
+      {/* ---------- Dải tiện ích nổi trên hero ---------- */}
+      <section aria-label="Tiện ích nhanh" className="relative z-10 -mt-16 lg:-mt-20">
         <div className="container">
-          <motion.div variants={intro} initial="hidden" animate="show" className="max-w-2xl">
-            <motion.p variants={rise} className="mb-5 text-base font-medium text-care">
-              {CLINIC.name}
-            </motion.p>
-            <motion.h1
-              variants={rise}
-              className="max-w-[14ch] text-[clamp(2.5rem,5.6vw,4.5rem)] font-semibold leading-[1.02] tracking-[-0.035em] text-ink"
-            >
-              Chọn giờ khám ngay trên trang này.
-            </motion.h1>
-            <motion.p variants={rise} className="mt-6 max-w-[52ch] text-lg leading-relaxed text-muted-foreground">
-              Chọn chuyên khoa, bác sĩ và một mốc giờ trên thước. Giữ chỗ bằng 50.000đ đặt cọc, nhận xác nhận ngay
-              trên điện thoại.
-            </motion.p>
-
-            <motion.dl variants={rise} className="mt-9 grid max-w-xl gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
-              {CLINIC.hours.map((h) => (
-                <div key={h.days} className="flex gap-3">
-                  <Clock className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
-                  <div>
-                    <dt className="text-muted-foreground">{h.days}</dt>
-                    <dd className="font-medium text-ink">{h.time}</dd>
-                  </div>
-                </div>
-              ))}
-              <div className="flex gap-3 sm:col-span-2">
-                <MapPin className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
-                <div>
-                  <dt className="text-muted-foreground">Địa chỉ</dt>
-                  <dd className="font-medium text-ink">{CLINIC.address}</dd>
-                </div>
-              </div>
-            </motion.dl>
-          </motion.div>
+          <ul className="grid overflow-hidden rounded-2xl bg-white shadow-[0_24px_60px_-28px_rgba(14,42,71,0.45)] sm:grid-cols-2 lg:grid-cols-4">
+            {highlights.map((h, i) => {
+              const inner = (
+                <>
+                  <span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent text-brand transition-colors group-hover:bg-white/15 group-hover:text-white">
+                    <h.icon className="size-6" aria-hidden="true" />
+                  </span>
+                  <span>
+                    <strong className="block font-semibold text-ink group-hover:text-white">{h.title}</strong>
+                    <span className="text-sm text-muted-foreground group-hover:text-white/80">{h.text}</span>
+                  </span>
+                </>
+              );
+              const cls = 'group flex h-full items-center gap-4 p-5 no-underline transition-colors hover:bg-brand lg:p-6';
+              return (
+                <li key={h.title} className={i > 0 ? 'border-t border-border sm:border-l sm:border-t-0' : ''}>
+                  {h.href ? (
+                    <a href={h.href} className={cls}>
+                      {inner}
+                    </a>
+                  ) : (
+                    <Link to={h.to ?? "/"} className={cls}>
+                      {inner}
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         </div>
       </section>
 
-      {/* ---------- Đặt lịch nhanh: tấm duy nhất nổi lên trên hero ---------- */}
-      <section aria-labelledby="quickbook-title" className="relative z-10 -mt-20 lg:-mt-28">
+      {/* ---------- Dịch vụ nổi bật ---------- */}
+      <section id="dich-vu" className="scroll-mt-24 py-20 lg:py-24">
         <div className="container">
-          <div className="rounded-2xl border border-border bg-card p-5 shadow-[0_30px_70px_-30px_rgba(14,42,71,0.35)] sm:p-8">
-            <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 id="quickbook-title" className="text-2xl font-semibold tracking-tight text-ink">
-                Đặt lịch nhanh
-              </h2>
-              <Link to="/doctors" className="text-sm font-medium text-brand hover:underline">
-                Xem toàn bộ bác sĩ
-              </Link>
-            </div>
-
-            {loading ? (
-              <Loading message="Đang tải bác sĩ…" />
-            ) : !doctor ? (
-              <p className="text-muted-foreground">
-                Chưa tải được danh sách bác sĩ.{' '}
-                <Link to="/doctors" className="text-brand underline">
-                  Mở trang bác sĩ
-                </Link>{' '}
-                để thử lại.
-              </p>
-            ) : (
-              <>
-                <div className="grid gap-8 lg:grid-cols-2">
-                  {/* Chuyên khoa + bác sĩ */}
-                  <div>
-                    <span id="qb-specialty" className={fieldLabel}>
-                      Chuyên khoa
+          <SectionHeading
+            eyebrow="Chúng tôi cung cấp"
+            title="Dịch vụ nổi bật"
+            lead="Các gói khám và dịch vụ được nhiều khách hàng lựa chọn tại phòng khám."
+          />
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {SERVICES.map((s, i) => {
+              const sid = specialtyIdFor(s.specialty);
+              return (
+                <Reveal key={s.title} delay={(i % 4) * 0.08} className="h-full">
+                  <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-border bg-white p-7 transition-[border-color,box-shadow] hover:border-brand/40 hover:shadow-[0_20px_40px_-24px_rgba(14,42,71,0.4)]">
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 top-0 h-1 origin-left scale-x-0 bg-[linear-gradient(90deg,var(--color-brand),var(--color-care))] transition-transform duration-300 group-hover:scale-x-100"
+                    />
+                    <span className="grid size-16 place-items-center rounded-2xl bg-[linear-gradient(135deg,var(--color-brand),var(--color-brand-deep))] text-white shadow-[0_12px_24px_-12px_rgba(20,93,160,0.8)]">
+                      <s.icon className="size-8" aria-hidden="true" />
                     </span>
-                    <ToggleGroup
-                      type="single"
-                      aria-labelledby="qb-specialty"
-                      value={specialty}
-                      onValueChange={(v) => {
-                        if (!v) return;
-                        setSpecialty(v);
-                        setDoctorId(null);
-                      }}
+                    <h3 className="mt-6 text-lg font-bold text-ink">{s.title}</h3>
+                    <p className="mt-2 flex-1 text-[0.9375rem] leading-relaxed text-muted-foreground">{s.text}</p>
+                    <Link
+                      to={sid ? `/doctors?specialty=${sid}` : '/#dat-lich'}
+                      className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-brand no-underline hover:text-brand-deep"
                     >
-                      {specialties.map((s) => (
-                        <ToggleGroupItem key={s} value={s}>
-                          {s}
-                        </ToggleGroupItem>
-                      ))}
-                    </ToggleGroup>
-
-                    <div className="mt-5 flex items-center gap-4 rounded-xl bg-muted p-3">
-                      <Avatar
-                        name={doctor.full_name}
-                        photo={getDoctorImage(doctor.id)}
-                        size={64}
-                        className="!rounded-lg object-cover"
-                      />
-                      <div className="min-w-0 flex-1">
-                        {inSpecialty.length > 1 ? (
-                          <Select value={String(doctor.id)} onValueChange={(v) => setDoctorId(Number(v))}>
-                            <SelectTrigger aria-label="Chọn bác sĩ trong chuyên khoa" className="font-medium">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {inSpecialty.map((d) => (
-                                <SelectItem key={d.id} value={String(d.id)}>
-                                  {d.full_name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <p className="truncate font-semibold text-ink">{doctor.full_name}</p>
-                        )}
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {doctor.experience || 0} năm kinh nghiệm
-                        </p>
-                      </div>
-                      <Button asChild variant="ghost" size="sm" className="shrink-0">
-                        <Link to={`/doctors/${doctor.id}`}>
-                          <UserRound aria-hidden="true" />
-                          Hồ sơ
-                        </Link>
-                      </Button>
-                    </div>
-                  </div>
-
-                  {/* Ngày khám */}
-                  <div>
-                    <span id="qb-day" className={fieldLabel}>
-                      Ngày khám
-                    </span>
-                    <div role="group" aria-labelledby="qb-day" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      {dayChoices.map((d) => (
-                        <button
-                          key={d}
-                          type="button"
-                          aria-pressed={d === date}
-                          onClick={() => pickDate(d)}
-                          className={cn(
-                            'flex cursor-pointer flex-col items-start rounded-lg border px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/40',
-                            d === date
-                              ? 'border-primary bg-accent text-accent-foreground'
-                              : 'border-border bg-card hover:border-input'
-                          )}
-                        >
-                          <span className="text-sm font-semibold">{relativeDay(d)}</span>
-                          <span className="text-xs text-muted-foreground">{formatDateVN(d).slice(0, 5)}</span>
-                        </button>
-                      ))}
-                      <label
-                        className={cn(
-                          'relative flex cursor-pointer flex-col items-start rounded-lg border px-3 py-2.5 transition-colors focus-within:ring-[3px] focus-within:ring-ring/40',
-                          customDate ? 'border-primary bg-accent text-accent-foreground' : 'border-border hover:border-input'
-                        )}
-                      >
-                        <span className="whitespace-nowrap text-sm font-semibold">Ngày khác</span>
-                        <span className="text-xs text-muted-foreground">
-                          {customDate ? (
-                            formatDateVN(date).slice(0, 5)
-                          ) : (
-                            <CalendarDays className="mt-0.5 size-3.5" aria-hidden="true" />
-                          )}
-                        </span>
-                        <input
-                          type="date"
-                          min={today}
-                          value={date}
-                          aria-label="Chọn ngày khám khác"
-                          onChange={(e) => e.target.value && pickDate(e.target.value)}
-                          className="absolute inset-0 cursor-pointer opacity-0"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-8">
-                  <DayRuler date={date} value={time} onSelect={setTime} />
-                </div>
-
-                <div className="mt-6 flex flex-col gap-4 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-muted-foreground" aria-live="polite">
-                    {slotValid ? (
-                      <>
-                        Lịch của bạn: <strong className="text-lg text-ink">{time}</strong>,{' '}
-                        {relativeDay(date).toLowerCase()} {formatDateVN(date)} với {doctor.full_name}
-                      </>
-                    ) : (
-                      'Ngày này đã hết giờ khám, hãy chọn ngày khác.'
-                    )}
-                  </p>
-                  <Button size="lg" onClick={goBook} disabled={!slotValid}>
-                    Tiếp tục đặt lịch
-                  </Button>
-                </div>
-              </>
-            )}
+                      {sid ? 'Chọn bác sĩ' : 'Đặt lịch'}
+                      <span className="sr-only"> – {s.title}</span>
+                      <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+                    </Link>
+                  </article>
+                </Reveal>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* ---------- Quy trình: một chuỗi thật nên đánh số ---------- */}
-      <section className="py-20 lg:py-28">
+      {/* ---------- Chuyên khoa ---------- */}
+      <section id="chuyen-khoa" className="scroll-mt-24 bg-[#f2f7fb] py-20 lg:py-24">
         <div className="container">
-          <h2 className="text-3xl font-semibold tracking-tight text-ink">Bốn bước để có một lịch khám</h2>
-          <ol className="relative mt-12 grid gap-10 md:grid-cols-4 md:gap-6">
-            {/* Đường nối các bước */}
-            <span aria-hidden="true" className="absolute left-5 right-5 top-5 hidden h-px bg-input md:block" />
-            {STEPS.map((s, i) => (
-              <li key={s.title} className="relative">
-                <span
-                  className={cn(
-                    'relative grid size-10 place-items-center rounded-full border-2 bg-background text-sm font-semibold',
-                    i === STEPS.length - 1 ? 'border-care text-care' : 'border-brand text-brand'
-                  )}
+          <SectionHeading
+            eyebrow="Khám chữa bệnh"
+            title="Chuyên khoa khám bệnh"
+            lead="Mỗi chuyên khoa có bác sĩ phụ trách riêng. Chọn chuyên khoa để xem bác sĩ và đặt lịch."
+          />
+          {specialties.length === 0 ? (
+            <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <li key={i} className="h-56 animate-pulse rounded-xl bg-white" />
+              ))}
+            </ul>
+          ) : (
+            <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {specialties.map((s, i) => {
+                const Icon = specialtyIcon(s.name);
+                const count = doctorCount(s.id);
+                return (
+                  <li key={s.id}>
+                    <Reveal delay={i * 0.06} className="h-full">
+                      <Link
+                        to={`/doctors?specialty=${s.id}`}
+                        className="group flex h-full flex-col items-center rounded-xl bg-white p-7 text-center text-ink no-underline shadow-[0_10px_30px_-22px_rgba(14,42,71,0.5)] transition-[transform,background-color] hover:-translate-y-1 hover:bg-brand hover:text-white"
+                      >
+                        <span className="grid size-20 place-items-center rounded-full border-2 border-dashed border-brand/30 bg-accent text-brand transition-colors group-hover:border-white/40 group-hover:bg-white/15 group-hover:text-white">
+                          <Icon className="size-9" aria-hidden="true" />
+                        </span>
+                        <h3 className="mt-5 text-lg font-bold">Khoa {s.name}</h3>
+                        {s.description && (
+                          <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-muted-foreground group-hover:text-white/80">
+                            {s.description}
+                          </p>
+                        )}
+                        <span className="mt-auto pt-5 text-sm font-semibold text-care group-hover:text-white">
+                          {count > 0 ? `${count} bác sĩ` : 'Xem bác sĩ'} →
+                        </span>
+                      </Link>
+                    </Reveal>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      {/* ---------- Giới thiệu ---------- */}
+      <section id="gioi-thieu" className="scroll-mt-24 py-20 lg:py-28">
+        <div className="container grid items-center gap-14 lg:grid-cols-2 lg:gap-16">
+          <Reveal className="relative">
+            <img
+              src="/images/clinic-hero.jpg"
+              alt={`Không gian khám bệnh tại ${CLINIC.name}`}
+              loading="lazy"
+              className="aspect-[4/3.2] w-full rounded-2xl object-cover shadow-[0_30px_60px_-30px_rgba(14,42,71,0.5)]"
+            />
+            <div className="absolute -bottom-6 left-6 flex items-center gap-4 rounded-xl bg-care px-6 py-4 text-white shadow-xl sm:-right-6 sm:left-auto">
+              <span className="text-5xl font-bold leading-none">{years}+</span>
+              <span className="text-sm font-medium leading-snug">
+                năm đồng hành
+                <br />
+                cùng sức khoẻ cộng đồng
+              </span>
+            </div>
+            <span aria-hidden="true" className="absolute -left-4 -top-4 -z-10 size-32 rounded-2xl bg-accent" />
+          </Reveal>
+
+          <Reveal delay={0.1}>
+            <SectionHeading eyebrow="Về chúng tôi" title="Giới thiệu" align="left" />
+            <p className="-mt-4 text-xl font-semibold text-ink">Địa chỉ chăm sóc sức khoẻ ban đầu đáng tin cậy.</p>
+            <p className="mt-4 leading-relaxed text-muted-foreground">
+              {CLINIC.name} hoạt động từ năm {CLINIC.founded} tại {CLINIC.address}. Phòng khám tập trung vào các chuyên khoa
+              người dân cần khám thường xuyên, với đội ngũ bác sĩ nhiều năm kinh nghiệm và quy trình đặt lịch trực tuyến giúp
+              giảm thời gian chờ đợi.
+            </p>
+            <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+              {[
+                'Khám theo lịch hẹn, không chờ lâu',
+                'Bác sĩ chuyên khoa trực tiếp khám',
+                'Chi phí công khai, minh bạch',
+                'Theo dõi kết quả khám trực tuyến'
+              ].map((t) => (
+                <li key={t} className="flex items-start gap-2.5 text-ink">
+                  <BadgeCheck className="mt-0.5 size-5 shrink-0 text-care" aria-hidden="true" />
+                  {t}
+                </li>
+              ))}
+            </ul>
+
+            <dl className="mt-8 grid grid-cols-3 divide-x divide-border rounded-xl border border-border">
+              {[
+                { icon: Users, value: doctors.length || '—', label: 'Bác sĩ' },
+                { icon: Hospital, value: specialties.length || '—', label: 'Chuyên khoa' },
+                { icon: Award, value: `${years}+`, label: 'Năm hoạt động' }
+              ].map((s) => (
+                <div key={s.label} className="flex flex-col-reverse items-center px-2 py-5 text-center">
+                  <dt className="text-xs text-muted-foreground sm:text-sm">{s.label}</dt>
+                  <dd className="text-3xl font-bold text-brand">{s.value}</dd>
+                  <s.icon className="mb-2 size-5 text-brand" aria-hidden="true" />
+                </div>
+              ))}
+            </dl>
+
+            <Link
+              to="/doctors"
+              className="mt-8 inline-flex items-center gap-2 rounded-full bg-brand px-7 py-3.5 font-semibold text-white no-underline hover:bg-brand-deep hover:text-white"
+            >
+              Xem đội ngũ bác sĩ
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ---------- Đặt lịch ---------- */}
+      <QuickBooking doctors={doctors} loading={loading} />
+
+      {/* ---------- Bác sĩ ---------- */}
+      {doctors.length > 0 && (
+        <section className="py-20 lg:py-24">
+          <div className="container">
+            <SectionHeading
+              eyebrow="Chuyên gia của chúng tôi"
+              title="Đội ngũ bác sĩ"
+              lead="Bác sĩ chuyên khoa nhiều năm kinh nghiệm, trực tiếp thăm khám và tư vấn cho bạn."
+            />
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {doctors.slice(0, 4).map((d, i) => (
+                <Reveal key={d.id} delay={i * 0.06} className="h-full">
+                  <DoctorCard doctor={d} />
+                </Reveal>
+              ))}
+            </div>
+            {doctors.length > 4 && (
+              <div className="mt-10 text-center">
+                <Link
+                  to="/doctors"
+                  className="inline-flex items-center gap-2 rounded-full border-2 border-brand px-7 py-3 font-semibold uppercase tracking-wide text-brand no-underline hover:bg-brand hover:text-white"
                 >
-                  {i + 1}
-                </span>
-                <h3 className="mt-5 text-lg font-semibold text-ink">{s.title}</h3>
-                <p className="mt-2 max-w-[32ch] text-sm leading-relaxed text-muted-foreground">{s.text}</p>
+                  Xem tất cả {doctors.length} bác sĩ
+                </Link>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* ---------- Quy trình ---------- */}
+      <section id="quy-trinh" className="scroll-mt-24 bg-[#f2f7fb] py-20 lg:py-24">
+        <div className="container">
+          <SectionHeading eyebrow="Hướng dẫn khách hàng" title="Quy trình khám bệnh" />
+          <ol className="grid gap-10 md:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+            {STEPS.map((s, i) => (
+              <li key={s.title}>
+                <Reveal
+                  delay={i * 0.08}
+                  className="relative h-full rounded-xl bg-white p-7 pt-10 shadow-[0_10px_30px_-22px_rgba(14,42,71,0.5)]"
+                >
+                  <span className="absolute -top-5 left-7 grid size-10 place-items-center rounded-full bg-care text-sm font-bold text-white ring-4 ring-[#f2f7fb]">
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
+                  <s.icon className="size-9 text-brand" aria-hidden="true" />
+                  <h3 className="mt-4 text-lg font-bold text-ink">{s.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{s.text}</p>
+                </Reveal>
               </li>
             ))}
           </ol>
         </div>
       </section>
 
-      {/* ---------- Bác sĩ ---------- */}
-      {doctors.length > 0 && (
-        <section className="border-y border-border bg-mist/40 py-20">
-          <div className="container">
-            <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
-              <h2 className="text-3xl font-semibold tracking-tight text-ink">
-                Bác sĩ phụ trách từng chuyên khoa
-              </h2>
-              <Button asChild variant="outline">
-                <Link to="/doctors">Xem tất cả bác sĩ</Link>
-              </Button>
-            </div>
-            <ul className="roster">
-              {doctors.slice(0, 6).map((d) => (
-                <DoctorRow key={d.id} doctor={d} />
-              ))}
-            </ul>
+      {/* ---------- Cẩm nang sức khoẻ ---------- */}
+      <section className="py-20 lg:py-24">
+        <div className="container">
+          <SectionHeading eyebrow="Sống khoẻ mỗi ngày" title="Cẩm nang sức khoẻ" />
+          <div className="grid gap-6 md:grid-cols-3">
+            {HEALTH_TIPS.map((t, i) => (
+              <Reveal key={t.title} delay={i * 0.08} className="h-full">
+                <article className="flex h-full flex-col rounded-xl border border-border p-7">
+                  <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-xs font-semibold text-brand">
+                    <HeartPulse className="size-3.5" aria-hidden="true" />
+                    {t.tag}
+                  </span>
+                  <h3 className="mt-4 text-lg font-bold leading-snug text-ink">{t.title}</h3>
+                  <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t.text}</p>
+                </article>
+              </Reveal>
+            ))}
           </div>
-        </section>
-      )}
+        </div>
+      </section>
 
-      {/* ---------- Mời đăng ký ---------- */}
-      {!user && (
-        <section className="py-20">
-          <div className="container">
-            <div className="flex flex-col gap-8 rounded-3xl bg-brand-deep px-8 py-12 text-white md:flex-row md:items-center md:justify-between md:px-14">
-              <div>
-                <h2 className="text-3xl font-semibold tracking-tight">Lần đầu đặt khám ở Tình Dũng?</h2>
-                <p className="mt-3 text-lg text-white/75">Tạo tài khoản bệnh nhân bằng email, mất chưa tới một phút.</p>
-              </div>
-              <div className="flex flex-wrap gap-3">
-                <Button asChild size="lg" className="bg-white text-brand-deep hover:bg-mist">
-                  <Link to="/register">Tạo tài khoản</Link>
-                </Button>
-                <Button
-                  asChild
-                  size="lg"
-                  variant="outline"
-                  className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white"
+      {/* ---------- Kêu gọi ---------- */}
+      <section className="pb-20 lg:pb-24">
+        <div className="container">
+          <div className="relative isolate flex flex-col gap-6 overflow-hidden rounded-2xl bg-[linear-gradient(110deg,var(--color-care),#146b2e)] px-8 py-10 text-white md:flex-row md:items-center md:justify-between md:px-12">
+            <span aria-hidden="true" className="absolute -right-10 -top-16 -z-10 size-64 rounded-full bg-white/10" />
+            <div>
+              <h2 className="text-2xl font-bold uppercase text-white lg:text-3xl">Bạn cần tư vấn trước khi khám?</h2>
+              <p className="mt-2 text-white/85">
+                Gọi hotline để được hướng dẫn chọn chuyên khoa và bác sĩ phù hợp.
+                {!user && ' Hoặc tạo tài khoản để tự đặt lịch.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <a
+                href={telHref}
+                className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3.5 font-bold text-care no-underline hover:bg-white/90 hover:text-care"
+              >
+                <Phone className="size-4" aria-hidden="true" />
+                {CLINIC.hotline}
+              </a>
+              {!user && (
+                <Link
+                  to="/register"
+                  className="inline-flex items-center rounded-full border border-white/60 px-6 py-3.5 font-semibold text-white no-underline hover:bg-white/10 hover:text-white"
                 >
-                  <Link to="/login">Đăng nhập</Link>
-                </Button>
-              </div>
+                  Tạo tài khoản
+                </Link>
+              )}
             </div>
           </div>
-        </section>
-      )}
-
-      <Footer />
+        </div>
+      </section>
     </div>
   );
 };

@@ -6,7 +6,7 @@ import Icon from './Icon';
 import { Avatar, StatusTag } from './ui';
 
 const NOTE: Record<AppointmentStatus, string> = {
-  PENDING: 'Đặt cọc 50.000đ để lịch được xác nhận ngay, hoặc chờ bác sĩ duyệt.',
+  PENDING: 'Đặt cọc 20.000đ để lịch được xác nhận ngay, hoặc chờ bác sĩ duyệt.',
   CONFIRMED: 'Có mặt trước giờ hẹn 10–15 phút và đọc mã lịch hẹn ở quầy tiếp đón.',
   COMPLETED: 'Buổi khám đã hoàn tất.',
   CANCELLED: 'Lịch hẹn đã huỷ. Bạn có thể đặt lại với cùng bác sĩ.'
@@ -72,7 +72,7 @@ const AppointmentCard = ({ appointment: a, onCancel, onEdit, onPay, busy = false
         <div className="appt-actions">
           {pending && onPay && (
             <button type="button" className="btn btn-primary btn-sm" onClick={() => onPay(a)}>
-              <Icon name="card" size={16} /> Đặt cọc 50.000đ
+              <Icon name="card" size={16} /> Đặt cọc 20.000đ
             </button>
           )}
           {pending && onEdit && (

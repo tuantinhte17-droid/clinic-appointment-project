@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { AnimatePresence } from 'motion/react';
 import DayRuler, { type RulerMark } from '../components/DayRuler';
-import { Alert, Field, Loading, Modal, StatusTag, Toast, type Notice } from '../components/ui';
+import { Alert, Field, SkeletonList, Modal, StatusTag, Toast, type Notice } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api, errorMessage } from '../services/api';
 import { createSocket } from '../services/socket';
@@ -206,7 +207,7 @@ const DoctorDashboard = () => {
         </ul>
       </section>
 
-      {loading && <Loading message="Đang tải lịch khám…" />}
+      {loading && <SkeletonList count={5} label="Đang tải lịch khám…" />}
 
       {!loading && error && (
         <Alert>
@@ -241,19 +242,22 @@ const DoctorDashboard = () => {
         </>
       )}
 
-      {completing && (
-        <CompleteModal
-          appointment={completing}
-          onClose={() => setCompleting(null)}
-          onSaved={(diagnosis, prescription) => {
-            setAppointments((list) =>
-              list.map((x) => (x.id === completing.id ? { ...x, status: 'COMPLETED', diagnosis, prescription } : x))
-            );
-            setNotice({ tone: 'success', text: `Đã lưu kết quả khám cho ${completing.patient_name}.` });
-            setCompleting(null);
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {completing && (
+          <CompleteModal
+            key={completing.id}
+            appointment={completing}
+            onClose={() => setCompleting(null)}
+            onSaved={(diagnosis, prescription) => {
+              setAppointments((list) =>
+                list.map((x) => (x.id === completing.id ? { ...x, status: 'COMPLETED', diagnosis, prescription } : x))
+              );
+              setNotice({ tone: 'success', text: `Đã lưu kết quả khám cho ${completing.patient_name}.` });
+              setCompleting(null);
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 };

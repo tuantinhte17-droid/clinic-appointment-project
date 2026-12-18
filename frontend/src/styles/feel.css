@@ -1,0 +1,296 @@
+/*
+ * "Cảm giác" chung cho các trang chức năng (đặt lịch, lịch hẹn, dashboard…)
+ * để khớp với phần trang công khai làm bằng Tailwind + motion:
+ * phản hồi khi bấm, chuyển động mượt, bóng đổ mềm, hiệu ứng đóng, skeleton.
+ * Nạp sau components.css / pages.css nên đè lên các quy tắc cũ cùng độ ưu tiên.
+ * Người dùng bật "giảm chuyển động" đã được base.css rút thời gian về ~0.
+ */
+
+/* ================= Nút ================= */
+.btn {
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    transform var(--dur-fast) var(--ease-spring);
+}
+.btn:active:not(:disabled):not([aria-disabled='true']) {
+  transform: scale(0.97);
+  transition-duration: 0.06s;
+}
+.btn-primary {
+  box-shadow: var(--shadow-btn);
+}
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 10px 22px -10px rgba(20, 93, 160, 0.7);
+}
+.btn-primary:active:not(:disabled) {
+  box-shadow: 0 3px 8px -4px rgba(20, 93, 160, 0.6);
+}
+.btn-outline:hover:not(:disabled) {
+  background: var(--primary-tint);
+}
+
+.icon-btn {
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease-spring);
+}
+.icon-btn:active {
+  transform: scale(0.9);
+}
+
+.segmented button,
+.day-pill {
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    transform var(--dur-fast) var(--ease-spring);
+}
+.segmented button:active,
+.day-pill:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.input:hover:not(:disabled):not(:focus) {
+  border-color: var(--ink-3);
+}
+
+/* ================= Thẻ & bảng ================= */
+.appt,
+.table-wrap {
+  border-color: color-mix(in srgb, var(--line) 70%, transparent);
+  box-shadow: var(--shadow-card);
+}
+.appt {
+  transition:
+    box-shadow var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+@media (hover: hover) {
+  .appt:hover {
+    box-shadow: var(--shadow-card-hover);
+    transform: translateY(-2px);
+  }
+}
+.table tbody tr {
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.table tbody tr:hover {
+  background: #f3f7fb;
+}
+
+/* ================= Hộp thoại ================= */
+/* Hiệu ứng mở/đóng do motion đảm nhận (Modal trong ui.tsx), tắt animation CSS cũ */
+.overlay {
+  background: rgba(14, 42, 71, 0.4);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: none;
+}
+.dialog {
+  animation: none;
+}
+
+/* ================= Toast: trượt vào + trượt ra ================= */
+.toast {
+  animation: toast-in 0.36s var(--ease-spring);
+}
+.toast.is-leaving {
+  animation: toast-out 0.2s var(--ease-in) forwards;
+}
+@keyframes toast-in {
+  from {
+    transform: translateY(16px) scale(0.96);
+    opacity: 0;
+  }
+}
+@keyframes toast-out {
+  to {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+/* ================= Chuyển trang ================= */
+/* Chỉ dùng opacity: transform trên phần tử cha sẽ làm hỏng position: fixed của toast/hộp thoại. */
+.page-transition {
+  animation: page-in 0.3s var(--ease);
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ================= Skeleton ================= */
+.skeleton {
+  display: block;
+  border-radius: var(--r-sm);
+  background: linear-gradient(90deg, #e9eff5 0%, #f5f8fb 40%, #e9eff5 80%) 0 0 / 300% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+.skeleton-circle {
+  border-radius: 50%;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.skeleton-group {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+  animation: fade-in var(--dur) var(--ease);
+}
+.skeleton-cards {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-5);
+}
+.skeleton-card {
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.skeleton-card-body {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+.skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.skeleton-row-lines {
+  display: grid;
+  flex: 1;
+  gap: var(--space-2);
+}
+
+/* ================= Thông báo trong trang ================= */
+.alert {
+  animation: alert-in 0.3s var(--ease);
+}
+@keyframes alert-in {
+  from {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+}
+
+/* Spinner nhỏ nằm trong nút */
+.spinner-sm {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+  border-color: currentColor;
+  border-top-color: transparent;
+}
+
+/* ================= Trang đặt lịch ================= */
+.booking-form {
+  border-color: color-mix(in srgb, var(--line) 70%, transparent);
+  box-shadow: var(--shadow-card);
+}
+.slip {
+  box-shadow: 0 24px 48px -28px rgba(14, 42, 71, 0.8);
+}
+.slip .btn-primary {
+  box-shadow: none;
+}
+
+/* Đổi giờ / ngày: số trên phiếu lật lên nhẹ */
+.slip-flip {
+  display: inline-block;
+  animation: slip-flip 0.32s var(--ease-spring);
+}
+@keyframes slip-flip {
+  from {
+    transform: translateY(35%);
+    opacity: 0;
+  }
+}
+
+/* Đổi ngày: các mốc giờ hiện lần lượt từ trái sang phải */
+.ruler-pick .ruler-slot {
+  animation: slot-in 0.36s var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 22ms);
+}
+@keyframes slot-in {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+}
+/* Giờ được chọn: khối mọc lên có độ nảy */
+.ruler-marker::before {
+  transition:
+    height 0.3s var(--ease-spring),
+    background-color var(--dur-fast) var(--ease);
+}
+button.ruler-slot:active:not(:disabled) .ruler-marker::before {
+  height: 20px;
+}
+.ruler-slot.is-past {
+  opacity: 0.55;
+}
+
+/* Khung xương trang đặt lịch */
+.booking-skeleton {
+  display: grid;
+  gap: var(--space-3);
+}
+.booking-skeleton .quickbook-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.slip-skeleton .skeleton {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.18) 40%, rgba(255, 255, 255, 0.08) 80%) 0
+    0 / 300% 100%;
+}
+
+/* ================= Hồ sơ bác sĩ: khung xương ================= */
+.profile-skeleton-intro,
+.profile-skeleton-lines {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+}
+.profile-skeleton-intro {
+  justify-items: start;
+}
+
+/* ================= Đăng nhập / đăng ký ================= */
+/* Sai thông tin: form rung nhẹ một lần */
+.stack.is-shaking {
+  animation: shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes shake {
+  15%,
+  85% {
+    transform: translateX(-2px);
+  }
+  30%,
+  70% {
+    transform: translateX(5px);
+  }
+  45%,
+  55% {
+    transform: translateX(-6px);
+  }
+}

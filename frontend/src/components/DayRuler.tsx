@@ -1,4 +1,5 @@
 import { AFTERNOON_SLOTS, MORNING_SLOTS, isSlotPast } from '../utils/datetime';
+import type { CSSProperties } from 'react';
 import type { AppointmentStatus } from '../types';
 
 /** Một lịch hẹn đặt lên thước (dùng cho lịch hôm nay của bác sĩ). */
@@ -26,7 +27,7 @@ interface DayRulerProps {
 const DayRuler = ({ date, value, onSelect, marks, disabled = false, label = 'Chọn khung giờ khám' }: DayRulerProps) => {
   const selectable = Boolean(onSelect);
 
-  const renderSlot = (slot: string) => {
+  const renderSlot = (slot: string, index: number, offset = 0) => {
     const past = isSlotPast(date, slot);
     const mark = marks?.[slot];
     const selected = value === slot;
@@ -64,6 +65,7 @@ const DayRuler = ({ date, value, onSelect, marks, disabled = false, label = 'Ch�
         key={slot}
         type="button"
         className={cls}
+        style={{ '--i': index + offset } as CSSProperties}
         aria-pressed={selected}
         disabled={disabled || past}
         title={past ? 'Khung giờ này đã qua' : undefined}
@@ -78,14 +80,14 @@ const DayRuler = ({ date, value, onSelect, marks, disabled = false, label = 'Ch�
     <div className={`ruler ${selectable ? 'ruler-pick' : 'ruler-view'}`} role="group" aria-label={label}>
       <div className="ruler-session">
         <span className="ruler-session-name">Ca sáng</span>
-        <div className="ruler-track">{MORNING_SLOTS.map(renderSlot)}</div>
+        <div className="ruler-track">{MORNING_SLOTS.map((s, i) => renderSlot(s, i))}</div>
       </div>
       <div className="ruler-break" aria-hidden="true">
         <span>Nghỉ trưa</span>
       </div>
       <div className="ruler-session">
         <span className="ruler-session-name">Ca chiều</span>
-        <div className="ruler-track">{AFTERNOON_SLOTS.map(renderSlot)}</div>
+        <div className="ruler-track">{AFTERNOON_SLOTS.map((s, i) => renderSlot(s, i, MORNING_SLOTS.length))}</div>
       </div>
     </div>
   );

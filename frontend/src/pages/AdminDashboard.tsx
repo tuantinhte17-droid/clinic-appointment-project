@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { AnimatePresence } from 'motion/react';
 import Icon from '../components/Icon';
-import { Alert, Field, Loading, Modal, StatusTag, Toast, type Notice } from '../components/ui';
+import { Alert, Field, SkeletonList, Modal, StatusTag, Toast, type Notice } from '../components/ui';
 import { api, errorMessage, isApiError } from '../services/api';
 import type { Appointment, Doctor, Patient, Specialty } from '../types';
 import { formatDateVN } from '../utils/datetime';
@@ -97,7 +98,7 @@ const AdminDashboard = () => {
         ))}
       </div>
 
-      {loading && <Loading message="Đang tải dữ liệu…" />}
+      {loading && <SkeletonList count={5} label="Đang tải dữ liệu…" />}
 
       {!loading && error && (
         <Alert>
@@ -238,18 +239,20 @@ const AdminDashboard = () => {
         </div>
       )}
 
-      {adding && (
-        <AddDoctorModal
-          specialties={specialties}
-          onClose={() => setAdding(false)}
-          onCreated={(name) => {
-            setAdding(false);
-            setTab('doctors');
-            setNotice({ tone: 'success', text: `Đã tạo tài khoản và hồ sơ cho ${name}.` });
-            void load();
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {adding && (
+          <AddDoctorModal
+            specialties={specialties}
+            onClose={() => setAdding(false)}
+            onCreated={(name) => {
+              setAdding(false);
+              setTab('doctors');
+              setNotice({ tone: 'success', text: `Đã tạo tài khoản và hồ sơ cho ${name}.` });
+              void load();
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 };
