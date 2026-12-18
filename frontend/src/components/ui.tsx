@@ -3,7 +3,13 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import type { AppointmentStatus } from '../types';
 import { STATUS_LABEL } from '../utils/appointments';
 import { initialOf } from '../utils/datetime';
+import { motion, useIsPresent } from 'motion/react';
 import Icon from './Icon';
+
+// Cùng đường cong với --ease / --ease-in / --ease-spring trong tokens.css
+const EASE_OUT = [0.2, 0.7, 0.2, 1] as const;
+const EASE_IN = [0.4, 0, 1, 1] as const;
+const EASE_SPRING = [0.34, 1.4, 0.64, 1] as const;
 
 export const Loading = ({ message = 'Đang tải…' }: { message?: string }) => (
   <div className="loading" role="status" aria-live="polite">
@@ -152,7 +158,11 @@ export const Alert = ({
   </div>
 );
 
-/** Hộp thoại: đóng bằng Esc hoặc bấm ra ngoài, tự focus vào hộp thoại khi mở. */
+/**
+ * Hộp thoại: đóng bằng Esc hoặc bấm ra ngoài, tự focus vào hộp thoại khi mở.
+ * Nơi dùng bọc trong <AnimatePresence> để có hiệu ứng đóng cả khi code tự đóng
+ * (vd. sau khi lưu thành công), không chỉ khi người dùng bấm đóng.
+ */
 export const Modal = ({
   title,
   onClose,
@@ -171,19 +181,21 @@ export const Modal = ({
 }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [titleId] = useState(() => `modal-${Math.random().toString(36).slice(2, 8)}`);
-  // leave luôn ổn định và gọi onClose mới nhất, nên effect không chạy lại (tránh focus nhảy khi đang gõ)
-  const { leaving, leave: leaveNow } = useLeave(onClose, 160);
-  const closableRef = useRef(closable);
-  closableRef.current = closable;
-  const leave = useCallback(() => {
-    if (closableRef.current) leaveNow();
-  }, [leaveNow]);
+  // Đang chạy hiệu ứng đóng thì bỏ qua thao tác (Esc, bấm nút…)
+  const isPresent = useIsPresent();
+  // Ref giữ giá trị mới nhất để effect không chạy lại (tránh focus nhảy khi đang gõ)
+  const latest = useRef({ onClose, closable, isPresent });
+  latest.current = { onClose, closable, isPresent };
+  const requestClose = useCallback(() => {
+    const { onClose: close, closable: canClose, isPresent: present } = latest.current;
+    if (canClose && present) close();
+  }, []);
 
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') leave();
+      if (e.key === 'Escape') requestClose();
     };
     window.addEventListener('keydown', onKey);
     document.body.classList.add('no-scroll');
@@ -192,11 +204,18 @@ export const Modal = ({
       document.body.classList.remove('no-scroll');
       prev?.focus?.();
     };
-  }, [leave]);
+  }, [requestClose]);
 
   return (
-    <div className={`overlay${leaving ? ' is-leaving' : ''}`} onMouseDown={leave}>
-      <div
+    <motion.div
+      className="overlay"
+      onMouseDown={requestClose}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1, transition: { duration: 0.24, ease: EASE_OUT } }}
+      exit={{ opacity: 0, transition: { duration: 0.16, ease: EASE_IN } }}
+      style={{ pointerEvents: isPresent ? 'auto' : 'none' }}
+    >
+      <motion.div
         ref={ref}
         className={`dialog ${wide ? 'dialog-wide' : ''}`}
         role="dialog"
@@ -204,17 +223,20 @@ export const Modal = ({
         aria-labelledby={titleId}
         tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
+        initial={{ opacity: 0, y: 14, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.32, ease: EASE_SPRING } }}
+        exit={{ opacity: 0, y: 8, scale: 0.98, transition: { duration: 0.16, ease: EASE_IN } }}
       >
         <header className="dialog-head">
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="icon-btn" onClick={leave} aria-label="Đóng">
+          <button type="button" className="icon-btn" onClick={requestClose} aria-label="Đóng">
             <Icon name="x" size={18} />
           </button>
         </header>
         <div className="dialog-body">{children}</div>
         {footer && <footer className="dialog-foot">{footer}</footer>}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { AnimatePresence } from 'motion/react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AppointmentCard from '../components/AppointmentCard';
 import DayRuler from '../components/DayRuler';
@@ -225,20 +226,25 @@ const MyAppointments = () => {
         </>
       )}
 
-      {editing && (
-        <RescheduleModal
-          appointment={editing}
-          onClose={() => setEditing(null)}
-          onSaved={(updated) => {
-            // Giữ các field không có trong phản hồi PATCH
-            setAppointments((list) => list.map((a) => (a.id === updated.id ? { ...a, ...updated } : a)));
-            setEditing(null);
-            setNotice({ tone: 'success', text: `Đã đổi lịch hẹn #${updated.id} sang ${updated.time} ngày ${formatDateVN(updated.date)}.` });
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {editing && (
+          <RescheduleModal
+            key={editing.id}
+            appointment={editing}
+            onClose={() => setEditing(null)}
+            onSaved={(updated) => {
+              // Giữ các field không có trong phản hồi PATCH
+              setAppointments((list) => list.map((a) => (a.id === updated.id ? { ...a, ...updated } : a)));
+              setEditing(null);
+              setNotice({ tone: 'success', text: `Đã đổi lịch hẹn #${updated.id} sang ${updated.time} ngày ${formatDateVN(updated.date)}.` });
+            }}
+          />
+        )}
+      </AnimatePresence>
 
-      {paying && <PaymentModal appointment={paying} onClose={() => setPayingId(null)} onRefresh={refreshSilently} />}
+      <AnimatePresence>
+        {paying && <PaymentModal key={paying.id} appointment={paying} onClose={() => setPayingId(null)} onRefresh={refreshSilently} />}
+      </AnimatePresence>
     </div>
   );
 };

@@ -29,9 +29,16 @@ import type { Role } from '@/types';
 const ROLE_LABEL: Record<Role, string> = { PATIENT: 'Bệnh nhân', DOCTOR: 'Bác sĩ', ADMIN: 'Quản trị viên' };
 
 const navLink =
-  'relative flex h-full items-center whitespace-nowrap px-3 text-[0.9375rem] font-medium text-ink transition-colors hover:text-brand xl:px-2.5 xl:text-sm 2xl:px-3.5 2xl:text-[0.9375rem]';
+  'relative flex h-full items-center whitespace-nowrap px-3 text-[0.9375rem] font-medium text-ink transition-colors hover:text-brand lg:px-2.5 lg:text-sm 2xl:px-3.5 2xl:text-[0.9375rem]';
 const activeBar =
-  "after:absolute after:inset-x-3 xl:after:inset-x-2.5 2xl:after:inset-x-3.5 after:bottom-0 after:h-[3px] after:rounded-t after:bg-brand after:content-['']";
+  "after:absolute after:inset-x-3 lg:after:inset-x-2.5 2xl:after:inset-x-3.5 after:bottom-0 after:h-[3px] after:rounded-t after:bg-brand after:content-['']";
+
+/** Mục phụ, gom vào menu "Thêm" ở màn 1024–1279px */
+const MORE_LINKS = [
+  { to: '/#gioi-thieu', label: 'Giới thiệu', icon: Info },
+  { to: '/#dich-vu', label: 'Dịch vụ', icon: Sparkles },
+  { to: '/#quy-trinh', label: 'Hướng dẫn', icon: ClipboardList }
+];
 
 const SiteHeader = () => {
   const { user, role, isAuthenticated, logout } = useAuth();
@@ -136,7 +143,7 @@ const SiteHeader = () => {
           </Link>
 
           {/* Điều hướng máy tính */}
-          <nav aria-label="Điều hướng chính" className="ml-auto hidden h-full xl:block">
+          <nav aria-label="Điều hướng chính" className="ml-auto hidden h-full lg:block">
             <ul className="flex h-full items-stretch">
               {isStaff ? (
                 <li>
@@ -151,7 +158,7 @@ const SiteHeader = () => {
                       Trang chủ
                     </NavLink>
                   </li>
-                  <li>
+                  <li className="lg:max-xl:hidden">
                     <Link to="/#gioi-thieu" className={navLink}>
                       Giới thiệu
                     </Link>
@@ -182,7 +189,7 @@ const SiteHeader = () => {
                       </div>
                     )}
                   </li>
-                  <li>
+                  <li className="lg:max-xl:hidden">
                     <Link to="/#dich-vu" className={navLink}>
                       Dịch vụ
                     </Link>
@@ -192,10 +199,34 @@ const SiteHeader = () => {
                       Đội ngũ bác sĩ
                     </NavLink>
                   </li>
-                  <li>
+                  <li className="lg:max-xl:hidden">
                     <Link to="/#quy-trinh" className={navLink}>
                       Hướng dẫn
                     </Link>
+                  </li>
+                  {/* 1024–1279px: không đủ chỗ cho mọi mục, gom mục phụ vào "Thêm" */}
+                  <li className="group relative xl:hidden">
+                    <button type="button" className={cn(navLink, 'cursor-pointer gap-1')} aria-haspopup="true">
+                      Thêm
+                      <ChevronDown className="size-4 transition-transform group-hover:rotate-180" aria-hidden="true" />
+                    </button>
+                    <div className="invisible absolute right-0 top-full w-56 translate-y-2 opacity-0 transition-all group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100">
+                      <ul className="overflow-hidden rounded-b-lg border border-t-[3px] border-border border-t-brand bg-white py-2 shadow-[0_20px_40px_-20px_rgba(14,42,71,0.35)]">
+                        {MORE_LINKS.map((l) => (
+                          <li key={l.to}>
+                            <Link
+                              to={l.to}
+                              // bỏ focus để menu thả xuống đóng lại sau khi bấm
+                              onClick={(e) => e.currentTarget.blur()}
+                              className="flex items-center gap-3 px-4 py-2.5 text-sm text-ink hover:bg-accent hover:text-brand"
+                            >
+                              <l.icon className="size-4 text-brand" aria-hidden="true" />
+                              {l.label}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   </li>
                   {role === 'PATIENT' && (
                     <li>
@@ -215,12 +246,12 @@ const SiteHeader = () => {
           {!isStaff && (
             <Link
               to="/#dat-lich"
-              className="ml-auto hidden shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-care px-5 py-2.5 text-sm xl:px-4 2xl:px-5 font-semibold uppercase tracking-wide text-white shadow-[0_8px_20px_-8px_rgba(30,138,60,0.7)] transition-colors hover:bg-[#176d30] hover:text-white sm:inline-flex xl:ml-2"
+              className="ml-auto hidden shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-care px-5 py-2.5 text-sm lg:px-4 2xl:px-5 font-semibold uppercase tracking-wide text-white shadow-[0_8px_20px_-8px_rgba(30,138,60,0.7)] transition-colors hover:bg-[#176d30] hover:text-white sm:inline-flex lg:ml-2"
             >
               <CalendarCheck className="size-4" aria-hidden="true" />
               {/* Đã đăng nhập thì menu thêm "Lịch hẹn của tôi": rút gọn chữ ở 1280–1535px cho vừa */}
               <span>
-                Đặt lịch<span className={cn(role === 'PATIENT' && 'xl:hidden 2xl:inline')}> khám</span>
+                Đặt lịch<span className={cn(role === 'PATIENT' && 'lg:hidden 2xl:inline')}> khám</span>
               </span>
             </Link>
           )}
@@ -228,7 +259,7 @@ const SiteHeader = () => {
           <button
             type="button"
             className={cn(
-              'ml-auto inline-grid size-11 cursor-pointer place-items-center rounded-md text-ink hover:bg-accent sm:ml-0 xl:hidden',
+              'ml-auto inline-grid size-11 cursor-pointer place-items-center rounded-md text-ink hover:bg-accent sm:ml-0 lg:hidden',
               isStaff && 'sm:ml-auto'
             )}
             aria-expanded={open}
@@ -242,7 +273,7 @@ const SiteHeader = () => {
       </div>
 
       {/* ---------- Menu điện thoại: ngăn kéo bên phải ---------- */}
-      <div className={cn('fixed inset-0 z-50 xl:hidden', !open && 'pointer-events-none')} aria-hidden={!open}>
+      <div className={cn('fixed inset-0 z-50 lg:hidden', !open && 'pointer-events-none')} aria-hidden={!open}>
         <div
           className={cn('absolute inset-0 bg-ink/45 transition-opacity duration-300', open ? 'opacity-100' : 'opacity-0')}
           onClick={() => setOpen(false)}
