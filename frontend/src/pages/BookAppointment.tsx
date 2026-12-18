@@ -113,7 +113,7 @@ const BookAppointment = () => {
       navigate('/my-appointments', {
         state: {
           payAppointmentId: res?.appointment?.id,
-          notice: { tone: 'success', text: 'Đã đặt lịch. Đặt cọc 50.000đ để lịch được xác nhận ngay.' }
+          notice: { tone: 'success', text: 'Đã đặt lịch. Đặt cọc 20.000đ để lịch được xác nhận ngay.' }
         }
       });
     } catch (err) {
@@ -228,7 +228,7 @@ const BookAppointment = () => {
             </div>
             <div>
               <dt>Đặt cọc</dt>
-              <dd>50.000đ</dd>
+              <dd>20.000đ</dd>
             </div>
           </dl>
           <button

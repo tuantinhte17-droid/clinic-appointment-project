@@ -5,12 +5,6 @@ import { formatDateVN } from '../utils/datetime';
 import Icon from './Icon';
 import { Alert, Modal } from './ui';
 
-/**
- * Đặt cọc qua cổng thanh toán VNPay.
- * 1. POST /api/payment/vnpay/create/:id -> payment_url, chuyển trình duyệt sang VNPay
- * 2. VNPay gọi IPN backend -> lịch chuyển sang CONFIRMED và bắn socket "payment_success"
- * 3. VNPay chuyển trình duyệt về /my-appointments?payment=success|failed&appointment=<id>
- */
 interface Props {
   appointment: Appointment;
   onClose: () => void;
