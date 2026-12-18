@@ -84,38 +84,16 @@
   background: #f3f7fb;
 }
 
-/* ================= Hộp thoại: mở + đóng ================= */
+/* ================= Hộp thoại ================= */
+/* Hiệu ứng mở/đóng do motion đảm nhận (Modal trong ui.tsx), tắt animation CSS cũ */
 .overlay {
   background: rgba(14, 42, 71, 0.4);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
-  animation: fade-in var(--dur) var(--ease);
+  animation: none;
 }
 .dialog {
-  animation: dialog-in 0.32s var(--ease-spring);
-}
-.overlay.is-leaving {
-  animation: fade-out var(--dur-fast) var(--ease-in) forwards;
-}
-.overlay.is-leaving .dialog {
-  animation: dialog-out var(--dur-fast) var(--ease-in) forwards;
-}
-@keyframes dialog-in {
-  from {
-    transform: translateY(14px) scale(0.97);
-    opacity: 0;
-  }
-}
-@keyframes dialog-out {
-  to {
-    transform: translateY(8px) scale(0.98);
-    opacity: 0;
-  }
-}
-@keyframes fade-out {
-  to {
-    opacity: 0;
-  }
+  animation: none;
 }
 
 /* ================= Toast: trượt vào + trượt ra ================= */
@@ -284,4 +262,35 @@ button.ruler-slot:active:not(:disabled) .ruler-marker::before {
 .slip-skeleton .skeleton {
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.18) 40%, rgba(255, 255, 255, 0.08) 80%) 0
     0 / 300% 100%;
+}
+
+/* ================= Hồ sơ bác sĩ: khung xương ================= */
+.profile-skeleton-intro,
+.profile-skeleton-lines {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+}
+.profile-skeleton-intro {
+  justify-items: start;
+}
+
+/* ================= Đăng nhập / đăng ký ================= */
+/* Sai thông tin: form rung nhẹ một lần */
+.stack.is-shaking {
+  animation: shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes shake {
+  15%,
+  85% {
+    transform: translateX(-2px);
+  }
+  30%,
+  70% {
+    transform: translateX(5px);
+  }
+  45%,
+  55% {
+    transform: translateX(-6px);
+  }
 }

@@ -10,6 +10,20 @@ export default defineConfig({
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) }
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Thư viện ít thay đổi tách file riêng: trình duyệt cache lâu, sửa code app không bắt tải lại
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) return 'react';
+          if (/[\\/]node_modules[\\/](motion|framer-motion|motion-dom|motion-utils)[\\/]/.test(id)) return 'motion';
+          if (/[\\/]node_modules[\\/](socket\.io-client|engine\.io-client|socket\.io-parser|engine\.io-parser)[\\/]/.test(id)) return 'socket';
+          return undefined;
+        }
+      }
+    }
+  },
   server: {
     // 5173 khớp với CORS_ORIGINS mặc định của backend
     port: 5173,

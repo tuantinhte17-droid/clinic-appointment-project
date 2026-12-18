@@ -28,6 +28,12 @@ const AuthLayout = ({ title, lead, children, footer }: { title: string; lead: st
   </div>
 );
 
+const ButtonBusy = ({ children }: { children: ReactNode }) => (
+  <>
+    <span className="spinner spinner-sm" aria-hidden="true" /> {children}
+  </>
+);
+
 const afterLogin = (user: User, from?: string) => (user.role === 'PATIENT' ? from || '/doctors' : homeFor(user.role));
 
 export const Login = () => {
@@ -36,7 +42,13 @@ export const Login = () => {
   const from = (useLocation().state as { from?: string } | null)?.from;
   const [form, setForm] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setErrorText] = useState('');
+  // Lỗi mới thì form rung nhẹ một lần
+  const [shake, setShake] = useState(false);
+  const setError = (text: string) => {
+    setErrorText(text);
+    if (text) setShake(true);
+  };
 
   const onChange = (e: ChangeEvent<HTMLInputElement>) => {
     setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
@@ -70,8 +82,8 @@ export const Login = () => {
         </>
       }
     >
-      {error && <Alert>{error}</Alert>}
-      <form className="stack" onSubmit={submit}>
+      {error && <Alert key={error}>{error}</Alert>}
+      <form className={`stack${shake ? ' is-shaking' : ''}`} onSubmit={submit} onAnimationEnd={(e) => e.target === e.currentTarget && setShake(false)}>
         <Field label="Email" htmlFor="email">
           <input id="email" name="email" type="email" autoComplete="email" className="input" required value={form.email} onChange={onChange} disabled={loading} />
         </Field>
@@ -79,7 +91,7 @@ export const Login = () => {
           <input id="password" name="password" type="password" autoComplete="current-password" className="input" required value={form.password} onChange={onChange} disabled={loading} />
         </Field>
         <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={loading}>
-          {loading ? 'Đang đăng nhập…' : 'Đăng nhập'}
+          {loading ? <ButtonBusy>Đang đăng nhập…</ButtonBusy> : 'Đăng nhập'}
         </button>
       </form>
     </AuthLayout>
@@ -91,7 +103,13 @@ export const Register = () => {
   const navigate = useNavigate();
   const [form, setForm] = useState({ full_name: '', email: '', password: '', confirm: '' });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setErrorText] = useState('');
+  // Lỗi mới thì form rung nhẹ một lần
+  const [shake, setShake] = useState(false);
+  const setError = (text: string) => {
+    setErrorText(text);
+    if (text) setShake(true);
+  };
 
   const onChange = (e: ChangeEvent<HTMLInputElement>) => {
     setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
@@ -134,8 +152,8 @@ export const Register = () => {
         </>
       }
     >
-      {error && <Alert>{error}</Alert>}
-      <form className="stack" onSubmit={submit}>
+      {error && <Alert key={error}>{error}</Alert>}
+      <form className={`stack${shake ? ' is-shaking' : ''}`} onSubmit={submit} onAnimationEnd={(e) => e.target === e.currentTarget && setShake(false)}>
         <Field label="Họ và tên" htmlFor="full_name">
           <input id="full_name" name="full_name" autoComplete="name" className="input" required value={form.full_name} onChange={onChange} disabled={loading} />
         </Field>
@@ -149,7 +167,7 @@ export const Register = () => {
           <input id="confirm" name="confirm" type="password" autoComplete="new-password" className="input" required value={form.confirm} onChange={onChange} disabled={loading} />
         </Field>
         <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={loading}>
-          {loading ? 'Đang tạo tài khoản…' : 'Tạo tài khoản'}
+          {loading ? <ButtonBusy>Đang tạo tài khoản…</ButtonBusy> : 'Tạo tài khoản'}
         </button>
       </form>
     </AuthLayout>

@@ -1,18 +1,67 @@
-import { useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
 import FloatingActions from './components/site/FloatingActions';
 import SiteFooter from './components/site/SiteFooter';
 import SiteHeader from './components/site/SiteHeader';
+import { SkeletonList } from './components/ui';
 import { AuthProvider, homeFor, useAuth } from './context/AuthContext';
-import AdminDashboard from './pages/AdminDashboard';
-import { Login, Register } from './pages/AuthPages';
-import BookAppointment from './pages/BookAppointment';
-import DoctorDashboard from './pages/DoctorDashboard';
-import DoctorDetail from './pages/DoctorDetail';
-import Doctors from './pages/Doctors';
 import Home from './pages/Home';
-import MyAppointments from './pages/MyAppointments';
+
+/*
+ * Tách code theo trang: trang chủ nằm trong file chính, các trang còn lại tải khi cần.
+ * Mỗi trang có hàm load riêng để tải sẵn lúc trình duyệt rảnh (xem usePrefetchPages).
+ */
+const loadDoctors = () => import('./pages/Doctors');
+const loadDoctorDetail = () => import('./pages/DoctorDetail');
+const loadAuth = () => import('./pages/AuthPages');
+const loadBook = () => import('./pages/BookAppointment');
+const loadMyAppointments = () => import('./pages/MyAppointments');
+const loadDoctorDashboard = () => import('./pages/DoctorDashboard');
+const loadAdminDashboard = () => import('./pages/AdminDashboard');
+
+const Doctors = lazy(loadDoctors);
+const DoctorDetail = lazy(loadDoctorDetail);
+const Login = lazy(() => loadAuth().then((m) => ({ default: m.Login })));
+const Register = lazy(() => loadAuth().then((m) => ({ default: m.Register })));
+const BookAppointment = lazy(loadBook);
+const MyAppointments = lazy(loadMyAppointments);
+const DoctorDashboard = lazy(loadDoctorDashboard);
+const AdminDashboard = lazy(loadAdminDashboard);
+
+/** Tải sẵn các trang người dùng hay mở tiếp theo khi trình duyệt rảnh, để lúc bấm không phải chờ. */
+const usePrefetchPages = () => {
+  const { role } = useAuth();
+  useEffect(() => {
+    const loaders =
+      role === 'DOCTOR'
+        ? [loadDoctorDashboard]
+        : role === 'ADMIN'
+          ? [loadAdminDashboard]
+          : role === 'PATIENT'
+            ? [loadDoctors, loadDoctorDetail, loadBook, loadMyAppointments]
+            : [loadDoctors, loadDoctorDetail, loadAuth];
+    const run = () => loaders.forEach((load) => void load().catch(() => undefined));
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(run, { timeout: 3000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const t = window.setTimeout(run, 1500);
+    return () => window.clearTimeout(t);
+  }, [role]);
+};
+
+const PagePrefetcher = () => {
+  usePrefetchPages();
+  return null;
+};
+
+/** Hiện trong lúc tải file của trang (thường rất ngắn nhờ tải sẵn) */
+const PageFallback = () => (
+  <div className="container page" role="status" aria-live="polite" aria-label="Đang tải trang…">
+    <SkeletonList count={3} />
+  </div>
+);
 
 /** Bác sĩ / quản trị vào "/" thì chuyển về trang làm việc của mình */
 const RootRoute = () => {
@@ -43,7 +92,7 @@ const PageTransition = ({ children }: { children: ReactNode }) => {
   const { pathname } = useLocation();
   return (
     <div key={pathname} className="page-transition">
-      {children}
+      <Suspense fallback={<PageFallback />}>{children}</Suspense>
     </div>
   );
 };
@@ -67,6 +116,7 @@ const App = () => (
   <AuthProvider>
     <BrowserRouter>
       <ScrollManager />
+      <PagePrefetcher />
       <a href="#main" className="skip-link">
         Bỏ qua thanh điều hướng
       </a>
