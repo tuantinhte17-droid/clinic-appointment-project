@@ -1,0 +1,290 @@
+from .database import Connection, query_db, execute_db
+
+class User:
+    @staticmethod
+    def find_by_email(db: Connection, email):
+        return query_db(db, "SELECT * FROM users WHERE email = ?", (email.strip().lower(),), one=True)
+
+    @staticmethod
+    def find_by_id(db: Connection, user_id):
+        return query_db(db, "SELECT id, full_name, email, role, created_at FROM users WHERE id = ?", (user_id,), one=True)
+
+    @staticmethod
+    def get_all_patients(db: Connection):
+        return query_db(db, "SELECT id, full_name, email, created_at FROM users WHERE role = 'PATIENT' ORDER BY id DESC")
+
+    @staticmethod
+    def create(db: Connection, full_name, email, password_hash, role='PATIENT'):
+        last_id, _ = execute_db(
+            db,
+            "INSERT INTO users (full_name, email, password_hash, role) VALUES (?, ?, ?, ?)",
+            (full_name.strip(), email.strip().lower(), password_hash, role)
+        )
+        return last_id
+
+class Specialty:
+    @staticmethod
+    def get_all(db: Connection):
+        return query_db(db, "SELECT * FROM specialties ORDER BY id ASC")
+
+    @staticmethod
+    def find_by_id(db: Connection, specialty_id):
+        return query_db(db, "SELECT * FROM specialties WHERE id = ?", (specialty_id,), one=True)
+
+class Doctor:
+    @staticmethod
+    def get_all(db: Connection):
+        sql = """
+            SELECT 
+                d.id, d.user_id, d.specialty_id, d.phone, d.experience, d.description, d.available,
+                u.full_name, u.email,
+                s.name AS specialty_name, s.description AS specialty_description
+            FROM doctors d
+            JOIN users u ON d.user_id = u.id
+            JOIN specialties s ON d.specialty_id = s.id
+            ORDER BY d.id ASC
+        """
+        return query_db(db, sql)
+
+    @staticmethod
+    def find_by_id(db: Connection, doctor_id):
+        sql = """
+            SELECT 
+                d.id, d.user_id, d.specialty_id, d.phone, d.experience, d.description, d.available,
+                u.full_name, u.email,
+                s.name AS specialty_name, s.description AS specialty_description
+            FROM doctors d
+            JOIN users u ON d.user_id = u.id
+            JOIN specialties s ON d.specialty_id = s.id
+            WHERE d.id = ?
+        """
+        return query_db(db, sql, (doctor_id,), one=True)
+
+    @staticmethod
+    def find_by_user_id(db: Connection, user_id):
+        sql = """
+            SELECT 
+                d.id, d.user_id, d.specialty_id, d.phone, d.experience, d.description, d.available,
+                u.full_name, u.email,
+                s.name AS specialty_name
+            FROM doctors d
+            JOIN users u ON d.user_id = u.id
+            JOIN specialties s ON d.specialty_id = s.id
+            WHERE d.user_id = ?
+        """
+        return query_db(db, sql, (user_id,), one=True)
+
+    @staticmethod
+    def create(db: Connection, user_id, specialty_id, phone='', experience=0, description='', available=1):
+        last_id, _ = execute_db(
+            db,
+            """INSERT INTO doctors (user_id, specialty_id, phone, experience, description, available)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (user_id, specialty_id, phone, experience, description, available)
+        )
+        return last_id
+
+    @staticmethod
+    def delete(db: Connection, doctor_id):
+        # Find doctor to get user_id
+        doc = query_db(db, "SELECT user_id FROM doctors WHERE id = ?", (doctor_id,), one=True)
+        if not doc:
+            return False
+        # Xoá user -> doctors cascade theo FK, chạy trong 1 câu lệnh nên nguyên tử.
+        # Nếu bác sĩ có lịch hẹn đã thanh toán, FK RESTRICT của payment_transactions
+        # sẽ ném IntegrityError -> route trả 409 thay vì xoá mất lịch sử thanh toán.
+        execute_db(db, "DELETE FROM users WHERE id = ?", (doc['user_id'],))
+        return True
+
+class Appointment:
+    @staticmethod
+    def check_conflict(db: Connection, doctor_id, date, time):
+        sql = """
+            SELECT id FROM appointments
+            WHERE doctor_id = ? AND date = ? AND time = ? AND status != 'CANCELLED'
+        """
+        return query_db(db, sql, (doctor_id, date, time), one=True) is not None
+
+    @staticmethod
+    def get_all(db: Connection):
+        sql = """
+            SELECT 
+                a.id, a.patient_id, a.doctor_id, a.date, a.time, a.reason, a.status, a.created_at,
+                p.full_name AS patient_name, p.email AS patient_email,
+                u_doc.full_name AS doctor_name, u_doc.email AS doctor_email,
+                d.phone AS doctor_phone,
+                s.name AS specialty_name
+            FROM appointments a
+            JOIN users p ON a.patient_id = p.id
+            JOIN doctors d ON a.doctor_id = d.id
+            JOIN users u_doc ON d.user_id = u_doc.id
+            JOIN specialties s ON d.specialty_id = s.id
+            ORDER BY a.date DESC, a.time DESC
+        """
+        return query_db(db, sql)
+
+    @staticmethod
+    def create(db: Connection, patient_id, doctor_id, date, time, reason=''):
+        last_id, _ = execute_db(
+            db,
+            """INSERT INTO appointments (patient_id, doctor_id, date, time, reason, status)
+               VALUES (?, ?, ?, ?, ?, 'PENDING')""",
+            (patient_id, doctor_id, date, time, reason)
+        )
+        return last_id
+    
+    @staticmethod
+    def update(db: Connection, appointment_id, doctor_id, date, time, reason):
+        _, row_count = execute_db(
+            db,
+            """UPDATE appointments
+               SET doctor_id = ?, date = ?, time = ?, reason = ?
+               WHERE id = ? AND status ='PENDING' """,
+            (doctor_id, date, time, reason, appointment_id) )
+        return row_count > 0
+    
+    @staticmethod
+    def find_by_id(db: Connection, appointment_id):
+        sql = """
+            SELECT 
+                a.id, a.patient_id, a.doctor_id, a.date, a.time, a.reason, a.status, a.created_at,
+                a.diagnosis, a.prescription,
+                p.full_name AS patient_name, p.email AS patient_email,
+                u_doc.full_name AS doctor_name, u_doc.email AS doctor_email,
+                d.phone AS doctor_phone,
+                s.name AS specialty_name
+            FROM appointments a
+            JOIN users p ON a.patient_id = p.id
+            JOIN doctors d ON a.doctor_id = d.id
+            JOIN users u_doc ON d.user_id = u_doc.id
+            JOIN specialties s ON d.specialty_id = s.id
+            WHERE a.id = ?
+        """
+        return query_db(db, sql, (appointment_id,), one=True)
+
+    @staticmethod
+    def find_by_patient(db: Connection, patient_id):
+        sql = """
+            SELECT 
+                a.id, a.patient_id, a.doctor_id, a.date, a.time, a.reason, a.status, a.created_at,
+                a.diagnosis, a.prescription,
+                u_doc.full_name AS doctor_name, u_doc.email AS doctor_email,
+                d.phone AS doctor_phone,
+                s.name AS specialty_name
+            FROM appointments a
+            JOIN doctors d ON a.doctor_id = d.id
+            JOIN users u_doc ON d.user_id = u_doc.id
+            JOIN specialties s ON d.specialty_id = s.id
+            WHERE a.patient_id = ?
+            ORDER BY a.date DESC, a.time DESC
+        """
+        return query_db(db, sql, (patient_id,))
+
+    @staticmethod
+    def find_by_doctor(db: Connection, doctor_id):
+        sql = """
+            SELECT 
+                a.id, a.patient_id, a.doctor_id, a.date, a.time, a.reason, a.status, a.created_at,
+                a.diagnosis, a.prescription,
+                p.full_name AS patient_name, p.email AS patient_email
+            FROM appointments a
+            JOIN users p ON a.patient_id = p.id
+            WHERE a.doctor_id = ?
+            ORDER BY a.date DESC, a.time DESC
+        """
+        return query_db(db, sql, (doctor_id,))
+
+    @staticmethod
+    def update_status(db: Connection, appointment_id, new_status, expected_status, diagnosis=None, prescription=None):
+        sql = """
+              UPDATE appointments 
+              SET status = ?, 
+                  diagnosis = COALESCE(?, diagnosis),
+                  prescription = COALESCE(?, prescription)
+              WHERE id = ? AND status = ?
+              """
+
+        _, row_count = execute_db(
+            db,
+            sql, (new_status, diagnosis, prescription, appointment_id, expected_status))
+        return row_count > 0
+
+    @staticmethod
+    def cancel(db: Connection, appointment_id):
+        """Huỷ mềm: giữ lại bản ghi (và lịch sử thanh toán), chỉ đổi status."""
+        _, row_count = execute_db(
+            db,
+            """UPDATE appointments SET status = 'CANCELLED'
+               WHERE id = ? AND status = 'PENDING'""",
+            (appointment_id,)
+        )
+        return row_count > 0
+
+    @staticmethod
+    def confirm_after_payment(db: Connection, appointment_id, commit=True):
+        """Chỉ xác nhận lịch đang PENDING (không "hồi sinh" lịch đã huỷ / đã khám)."""
+        _, row_count = execute_db(
+            db,
+            "UPDATE appointments SET status = 'CONFIRMED' WHERE id = ? AND status = 'PENDING'",
+            (appointment_id,),
+            commit=commit
+        )
+        return row_count > 0
+
+    @staticmethod
+    def delete(db: Connection, appointment_id):
+        _, row_count = execute_db(db, "DELETE FROM appointments WHERE id = ?", (appointment_id,))
+        return row_count > 0
+
+class PaymentOrder:
+    """Mỗi lần bệnh nhân bấm "Thanh toán" tạo 1 đơn với vnp_TxnRef riêng."""
+
+    @staticmethod
+    def create(db: Connection, txn_ref, appointment_id, amount):
+        last_id, _ = execute_db(
+            db,
+            "INSERT INTO payment_orders (txn_ref, appointment_id, amount) VALUES (?, ?, ?)",
+            (txn_ref, appointment_id, amount)
+        )
+        return last_id
+
+    @staticmethod
+    def find_by_txn_ref(db: Connection, txn_ref):
+        return query_db(db, "SELECT * FROM payment_orders WHERE txn_ref = ?", (str(txn_ref),), one=True)
+
+    @staticmethod
+    def mark(db: Connection, txn_ref, new_status, commit=True):
+        """Chỉ chuyển đơn đang PENDING (nguyên tử) -> trả False nếu đơn đã được xử lý trước đó."""
+        _, row_count = execute_db(
+            db,
+            "UPDATE payment_orders SET status = ? WHERE txn_ref = ? AND status = 'PENDING'",
+            (new_status, str(txn_ref)),
+            commit=commit
+        )
+        return row_count > 0
+
+
+class PaymentTransaction:
+    @staticmethod
+    def find_by_provider_id(db: Connection, provider_transaction_id):
+        sql = "SELECT * FROM payment_transactions WHERE provider_transaction_id = ?"
+        return query_db(db, sql, (str(provider_transaction_id),), one=True)
+
+    @staticmethod
+    def create(db: Connection, appointment_id, provider_transaction_id, txn_ref, amount,
+               bank_code="", content="", provider="VNPAY", commit=True):
+        """UNIQUE(provider_transaction_id) + ON CONFLICT DO NOTHING: ghi trùng sẽ bị bỏ qua, trả None."""
+        sql = """
+            INSERT INTO payment_transactions
+                (appointment_id, provider, provider_transaction_id, txn_ref, amount, bank_code, content)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (provider_transaction_id) DO NOTHING
+            RETURNING id
+        """
+        last_id, _ = execute_db(
+            db,
+            sql,
+            (appointment_id, provider, str(provider_transaction_id), txn_ref, amount, bank_code, content),
+            commit=commit
+        )
+        return last_id

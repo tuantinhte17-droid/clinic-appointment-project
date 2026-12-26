@@ -1,0 +1,299 @@
+TỔNG HỢP CHUYỂN BACKEND TỪ FLASK SANG FASTAPI - GIAI ĐOẠN 0 ĐẾN 7
+=================================================================
+
+Nhánh: feat/backend-fastapi (chỉ có ở máy, chưa push)
+
+Các commit:
+  d2abf5a  chore: mang schema database VNPay sang và sửa test theo seed mới
+  49351ab  Giai đoạn 0 - cấu hình + thư viện FastAPI
+  84f21b0  Giai đoạn 1 - tách tầng database khỏi Flask
+  4c160d5  Giai đoạn 2 - xử lý lỗi thống nhất + schema Pydantic
+  397d822  Giai đoạn 3 - xác thực bằng dependency của FastAPI
+  50cc8c4  Giai đoạn 4 - route + app FastAPI
+  f40d6bc  Giai đoạn 5 - Socket.IO dạng ASGI
+  1ac0f99  Giai đoạn 6 - VNPay + tổ chức lại thư mục backend
+
+
+-----------------------------------------------------------------
+CHUẨN BỊ (trước Giai đoạn 0)
+-----------------------------------------------------------------
+- Tạo nhánh feat/backend-fastapi từ feat/backend-v1 (bản Flask có VNPay).
+- Lấy thư mục database/ (schema + seed mới) từ commit 48fbe3e.
+  Không merge cả nhánh feat/database-new vì nhánh đó kéo theo Frontend v2.
+- Sửa 2 test cũ cho khớp schema VNPay và seed 4 khoa.
+- Phần frontend + README đang làm dở được cất trong git stash
+  ("wip frontend+readme (from feat/database-new)").
+
+
+-----------------------------------------------------------------
+GIAI ĐOẠN 0 - CẤU HÌNH VÀ THƯ VIỆN
+-----------------------------------------------------------------
+app/config.py (viết lại bằng pydantic-settings)
+  - Đọc .env ở thư mục gốc dự án và backend/.env (nếu có).
+  - DATABASE_URL và JWT_SECRET_KEY là bắt buộc; thiếu hoặc để trống
+    thì báo lỗi ngay khi khởi động.
+  - Tự đổi postgres:// thành postgresql://.
+  - Có sẵn: REDIS_URL, CORS_ORIGINS (chuỗi cách nhau bằng dấu phẩy),
+    FRONTEND_URL, JWT_EXPIRE_HOURS (mặc định 24), HOST, PORT, DEBUG.
+  - Dùng: get_settings() (có cache).
+  - Biến VNPAY_* không nằm ở đây; vnpay.py đọc trực tiếp từ môi trường.
+
+requirements.txt
+  - Thêm và khoá version: fastapi, uvicorn, pydantic, pydantic-settings,
+    python-socketio, httpx, psycopg2-binary...
+  - Bỏ gói không dùng: Flask-JWT-Extended, Flask-SQLAlchemy, SQLAlchemy.
+  - Tạm giữ khối Flask cho tới khi chuyển xong route (Giai đoạn 4).
+
+tests/test_config.py: 10 test.
+
+
+-----------------------------------------------------------------
+GIAI ĐOẠN 1 - TẦNG DATABASE KHÔNG PHỤ THUỘC FLASK
+-----------------------------------------------------------------
+app/database.py (viết lại)
+  - Bỏ flask.g; kết nối được truyền rõ ràng qua tham số.
+  - get_db(): dependency của FastAPI, lấy kết nối từ pool, luôn
+    rollback rồi trả lại pool khi xong.
+  - db_session(): dùng với "with" cho script và test.
+  - query_db(conn, ...) và execute_db(conn, ...).
+  - Kết nối bị hỏng sẽ bị bỏ, không trả lại vào pool.
+  - init_pool / close_pool / init_db / seed_db.
+
+app/models.py
+  - 27 hàm nhận thêm tham số db ở đầu. Câu SQL giữ nguyên.
+
+app/__init__.py: để trống, app FastAPI sẽ nằm ở app/main.py.
+seed.py: không còn in mật khẩu database ra màn hình.
+
+tests/conftest.py: fixture db chỉ chạy khi có TEST_DATABASE_URL
+  (không bao giờ dùng DATABASE_URL thật).
+tests/test_database.py: 21 test (pool, rollback, chạy song song,
+  chặn đặt trùng giờ, thanh toán chỉ ghi một lần, IPN rollback,
+  không xoá được bác sĩ đã có thanh toán...).
+
+
+-----------------------------------------------------------------
+GIAI ĐOẠN 2 - XỬ LÝ LỖI VÀ KIỂM TRA DỮ LIỆU
+-----------------------------------------------------------------
+app/errors.py (mới)
+  - ApiError(code, message, status_code, details).
+  - Mọi lỗi trả cùng một dạng như bản Flask:
+      {"error": {"code": ..., "message": ..., "details": ...}}
+  - JSON hỏng / thiếu body      -> 400 bad_request
+  - Dữ liệu sai                 -> 422 validation_failed, details = {field: câu lỗi}
+  - Body không phải object      -> 422 "Request body must be a JSON object"
+  - 404 / 405                   -> not_found / method_not_allowed
+  - Lỗi không lường trước       -> 500, không lộ chi tiết bên trong
+
+app/schemas.py (mới, thay cho validation.py)
+  - RegisterIn, LoginIn, BookIn, AppointmentPatchIn, StatusUpdateIn,
+    DoctorCreateIn.
+  - Câu thông báo lỗi giống hệt validation.py cũ (kể cả câu tiếng Việt
+    về giờ khám phải ở tương lai).
+  - Khác bản cũ (cố ý): reason / diagnosis / prescription / mật khẩu
+    đăng nhập không phải chuỗi -> trả 422 thay vì lỗi 500 như trước.
+
+tests/test_schemas.py: 20 test, gồm so khớp với validation.py cũ trên
+  hàng nghìn tổ hợp input (đăng ký 324, đặt lịch 880, sửa lịch 1188).
+
+
+-----------------------------------------------------------------
+GIAI ĐOẠN 3 - XÁC THỰC (AUTH)
+-----------------------------------------------------------------
+app/auth.py (viết lại)
+  - Mật khẩu: vẫn dùng Werkzeug -> tài khoản cũ đăng nhập bình thường.
+  - JWT: chỉ chấp nhận HS256, bắt buộc có exp và iat, user_id phải là
+    số nguyên, role phải là PATIENT / DOCTOR / ADMIN.
+  - Decorator Flask được thay bằng dependency:
+      @token_required          -> get_current_user / CurrentUserDep
+      @role_required('X')      -> require_role('X')
+      Viết tắt: PatientUser, DoctorUser, AdminUser
+  - Câu thông báo 401 / 403 giữ nguyên như cũ.
+    Không có token -> 401 (kiểm tra trước), sai vai trò -> 403.
+  - Trang /docs có nút Authorize để dán token.
+
+tests/test_auth_deps.py: 33 test (hash trong seed, 13 kiểu token xấu,
+  token bị sửa, các trường hợp 401/403 qua HTTP...).
+
+
+-----------------------------------------------------------------
+GIAI ĐOẠN 4 - ROUTE VÀ APP FASTAPI
+-----------------------------------------------------------------
+app/main.py (mới)
+  - create_app(): CORS theo CORS_ORIGINS, handler lỗi, gắn router ở /api.
+  - Mở pool database khi khởi động, đóng khi tắt (test thì tắt việc này).
+  - Chạy: uvicorn app.main:app --port 5005 hoặc python run.py
+  - Tài liệu API tự sinh: http://localhost:5005/docs
+
+app/routes.py (viết lại)
+  - Đủ 15 route + /health, cùng đường dẫn, mã HTTP và câu thông báo.
+  - Body kiểm tra bằng schema Pydantic; quyền bằng PatientUser / DoctorUser / AdminUser.
+  - Id trong đường dẫn phải là số dương, sai thì 404 như Flask.
+
+app/realtime.py (mới)
+  - emit_to_user(user_id, event, payload): gửi event SAU khi trả response
+    (BackgroundTasks). Lỗi socket không làm hỏng request.
+  - Chưa có Socket.IO server thật -> event chỉ bị bỏ qua (gắn ở Giai đoạn 5).
+
+app/extensions.py, app/lock.py
+  - Bỏ Flask-SocketIO; Redis đọc REDIS_URL từ config (get_redis()).
+  - Redis lỗi -> bỏ qua lock, database vẫn chặn đặt trùng. In log bằng logging.
+
+app/errors.py
+  - Body không khai báo Content-Type JSON -> 400 (giống Flask).
+
+run.py: chạy bằng uvicorn thay cho Flask-SocketIO.
+
+Test
+  - conftest.py: fixture client dùng TestClient của FastAPI.
+  - Chuyển test_auth, test_doctors, test_appointments, test_concurrency
+    (get_json() -> json(), app_context -> fixture db).
+  - tests/test_routes_fastapi.py (mới, 26 test): 404/405/400, CORS, /docs,
+    event gửi đúng người, Redis lỗi hoặc đang bị khoá.
+
+Khác bản Flask (cố ý)
+  - PATCH /appointments/{id} và PUT /doctor/appointments/{id}: body sai
+    -> 422 ngay, kể cả khi lịch không tồn tại / không phải của mình
+    (Flask kiểm tra 404/403 trước rồi mới kiểm tra body).
+  - Gửi JSON hợp lệ mà không có Content-Type: FastAPI vẫn chấp nhận.
+  - Realtime tạm thời không hoạt động cho tới Giai đoạn 5.
+
+Kết quả: 141 passed (trừ test thanh toán). Chạy thật bằng uvicorn:
+  /api/health, /api/specialties, /docs, đăng nhập + /api/my-appointments đều OK.
+
+-----------------------------------------------------------------
+GIAI ĐOẠN 5 - SOCKET.IO DẠNG ASGI (REALTIME)
+-----------------------------------------------------------------
+app/sockets.py (viết lại)
+  - create_socket_server(): python-socketio AsyncServer, CORS theo CORS_ORIGINS.
+  - Kết nối phải gửi JWT: io(url, { auth: { token } }).
+    Token đúng -> vào room "user:<id>". Thiếu / sai / hết hạn -> từ chối
+    với lỗi "unauthorized" (frontend nhận connect_error).
+
+app/main.py
+  - create_asgi_app(): Socket.IO đứng trước FastAPI trên cùng một cổng.
+    /socket.io/* -> Socket.IO, còn lại -> FastAPI (pool DB vẫn mở/đóng bình thường).
+  - Biến app (uvicorn app.main:app) giờ là app đã gộp.
+  - Gắn server thật vào realtime.py -> thông báo realtime chạy lại.
+
+Frontend: KHÔNG phải sửa (cùng đường dẫn /socket.io, cùng cách gửi token,
+  cùng tên event new_appt_created / appointment_changed / appointment_updated).
+
+Lưu ý: chỉ chạy uvicorn 1 worker (room nằm trong bộ nhớ của tiến trình).
+
+Test: tests/test_sockets.py (14 test)
+  - Handler connect: token đúng vào đúng room; 7 kiểu auth sai bị từ chối.
+  - Chạy uvicorn thật + websocket: không token bị từ chối, origin lạ bị chặn,
+    bệnh nhân đặt lịch -> chỉ đúng bác sĩ nhận event, bác sĩ xác nhận ->
+    bệnh nhân nhận event, REST và /docs vẫn chạy.
+  - Đã thử với chính socket.io-client 4.8.4 của frontend (websocket và polling):
+    kết nối, bị từ chối khi không token, nhận event đều đúng.
+
+Kết quả: 155 passed (trừ test thanh toán).
+
+-----------------------------------------------------------------
+GIAI ĐOẠN 6 - THANH TOÁN VNPAY
+-----------------------------------------------------------------
+app/payment.py (viết lại, gắn vào /api trong main.py)
+  - POST /api/payment/vnpay/create/{id}: tạo đơn + URL thanh toán có chữ ký.
+  - GET  /api/payment/vnpay/ipn: nơi DUY NHẤT cập nhật DB. Chốt đơn, ghi giao dịch
+    và xác nhận lịch trong 1 transaction; lỗi giữa chừng -> rollback, trả 99.
+  - GET  /api/payment/vnpay/return: chỉ kiểm tra chữ ký rồi chuyển (302) về
+    frontend /my-appointments?payment=success|failed|invalid&appointment=<id>.
+  - Đường dẫn, mã lỗi, câu thông báo, mã RspCode giống hệt bản Flask.
+  - Thông báo realtime chạy lại: payment_success tới bệnh nhân,
+    appointment_changed (action "paid") tới bác sĩ.
+  - Ghi log bằng logging thay cho print.
+  - KHÔNG phải sửa cấu hình trên trang VNPay sandbox (IPN / Return URL giữ nguyên).
+
+requirements.txt: bỏ hẳn Flask, Flask-SocketIO, flask-cors, gunicorn...
+  (đã chạy toàn bộ test khi chặn import Flask -> không còn chỗ nào dùng Flask).
+
+Test: tests/test_payment_vnpay.py chuyển sang TestClient + thêm 9 test
+  (401, 404, chỉ lịch PENDING, 503 khi thiếu cấu hình, IP qua proxy,
+  event thanh toán, trả tiền sau khi đã huỷ lịch, lỗi DB -> rollback rồi
+  VNPay gọi lại vẫn xử lý được, return thất bại / đơn không tồn tại).
+
+Chạy thật bằng uvicorn: tạo URL -> IPN giả lập có chữ ký -> lịch CONFIRMED,
+  return chuyển đúng về frontend, 3 route thanh toán có trong /docs.
+
+Kết quả: 173 passed, toàn bộ test (kể cả thanh toán).
+
+-----------------------------------------------------------------
+GIAI ĐOẠN 7 - DỌN TEST
+-----------------------------------------------------------------
+- Xoá tests/legacy_validation.py (bản validation.py của Flask).
+- tests/test_schemas.py: bỏ phần so khớp hàng nghìn tổ hợp với bản cũ, thay bằng
+  38 ca cố định, mỗi câu lỗi của bản Flask có 1 ca (đã kiểm tra khớp 100% với
+  bản cũ trước khi xoá). Thêm test payload hợp lệ và body không phải object
+  cho cả 6 schema.
+- httpx -> httpx2 (requirements.txt + tests/test_sockets.py): hết cảnh báo
+  "Using httpx with starlette.testclient is deprecated".
+- tests/test_auth_deps.py: SECRET dài 70 byte -> hết cảnh báo khoá HS512 quá ngắn.
+- Chạy test không còn cảnh báo nào.
+
+Kết quả: 240 passed (toàn bộ, có TEST_DATABASE_URL), 0 cảnh báo.
+
+-----------------------------------------------------------------
+CẤU TRÚC THƯ MỤC BACKEND (sau khi tổ chức lại)
+-----------------------------------------------------------------
+backend/
+  app/
+    main.py              dựng app: FastAPI (/api) + Socket.IO (/socket.io)
+    api/                 route REST
+      __init__.py        gom router + /api/health
+      deps.py            DB, CurrentUserDep, PatientUser / DoctorUser / AdminUser
+      auth.py            /register, /login
+      doctors.py         /specialties, /doctors, /doctors/{id}
+      appointments.py    lịch hẹn của bệnh nhân và bác sĩ
+      admin.py           /admin/doctors, /admin/patients, /admin/appointments
+      payment.py         /payment/vnpay/create | ipn | return
+    core/
+      config.py          đọc .env (pydantic-settings)
+      security.py        hash mật khẩu, tạo / kiểm tra JWT
+      errors.py          format lỗi {"error": {...}}
+    db/
+      database.py        pool kết nối, query_db / execute_db, init / seed
+      models.py          các câu SQL theo bảng
+    schemas/
+      requests.py        kiểm tra body gửi lên (Pydantic)
+    services/
+      lock.py            Redis lock khi đặt lịch (+ get_redis)
+      realtime.py        emit_to_user, user_room
+      sockets.py         Socket.IO server, kiểm tra JWT khi kết nối
+      vnpay.py           ký / kiểm tra chữ ký VNPay
+  scripts/seed.py        python scripts/seed.py  (tạo bảng + dữ liệu mẫu)
+  tests/                 test (pytest)
+  run.py                 python run.py  (chạy server)
+
+Đổi tên / dời file: config, errors -> core/; auth -> core/security.py + api/deps.py;
+database, models -> db/; schemas -> schemas/requests.py; routes -> api/ (5 file);
+payment -> api/; vnpay, lock, realtime, sockets -> services/; extensions.py gộp vào
+services/lock.py và services/realtime.py; seed.py -> scripts/; validation.py -> tests/legacy_validation.py (đã xoá ở Giai đoạn 7).
+
+-----------------------------------------------------------------
+KẾT QUẢ TEST
+-----------------------------------------------------------------
+  Có TEST_DATABASE_URL: 240 passed (toàn bộ, kể cả thanh toán)
+  Không có:             139 passed, 101 skipped
+
+Lệnh chạy test (trong thư mục backend):
+  .venv/bin/python -m pytest -q tests
+
+  Muốn chạy cả test database:
+  TEST_DATABASE_URL=postgresql://postgres:<pass>@localhost:5432/clinic_test \
+      .venv/bin/python -m pytest -q tests
+  KHÔNG trỏ TEST_DATABASE_URL vào Neon (test xoá sạch dữ liệu).
+
+
+-----------------------------------------------------------------
+CÒN LẠI
+-----------------------------------------------------------------
+Giai đoạn 8: chạy bằng uvicorn, cập nhật README / deploy, CI
+  (workflow còn biến FLASK_DEBUG -> đổi thành DEBUG)
+
+Vấn đề đã biết, xử lý sau:
+  - Một lịch hẹn có thể bị thanh toán hai lần (nhiều đơn VNPay).
+  - create_doctor chưa nằm trong một transaction.
+  - query_db đổi mọi dấu ? thành %s (dễ lỗi với LIKE '%...').
+  - Bác sĩ 7, 8 chưa có ảnh; ảnh nguyen-van-an.png đang bị xoá.

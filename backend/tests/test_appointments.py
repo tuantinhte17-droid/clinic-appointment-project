@@ -1,4 +1,4 @@
-from app.database import execute_db, query_db
+from app.db.database import execute_db, query_db
 def test_book_appointment_success(client, patient_token):
     res = client.post('/api/appointments', json={
         'doctor_id': 1,
@@ -7,7 +7,7 @@ def test_book_appointment_success(client, patient_token):
         'reason': 'Khám định kỳ tổng quát'
     }, headers={'Authorization': f'Bearer {patient_token}'})
     assert res.status_code == 201
-    data = res.get_json()
+    data = res.json()
     assert 'appointment' in data
     assert data['appointment']['doctor_id'] == 1
     assert data['appointment']['status'] == 'PENDING'
@@ -30,7 +30,7 @@ def test_book_appointment_duplicate_slot_conflict(client, patient_token, patient
         'reason': 'Khám dạ dày'
     }, headers={'Authorization': f'Bearer {patient2_token}'})
     assert res2.status_code == 409
-    data = res2.get_json()
+    data = res2.json()
     assert data['error']['code'] == 'appointment_conflict'
     assert data['error']['message'] == 'This doctor is already booked at this time.'
 
@@ -42,7 +42,7 @@ def test_book_appointment_unauthenticated(client):
         'reason': 'No token'
     })
     assert res.status_code == 401
-    assert res.get_json()['error']['code'] == 'unauthorized'
+    assert res.json()['error']['code'] == 'unauthorized'
 
 def test_book_appointment_non_patient_blocked(client, doctor_token):
     # Doctor role cannot book appointment
@@ -53,7 +53,7 @@ def test_book_appointment_non_patient_blocked(client, doctor_token):
         'reason': 'Doctor booking'
     }, headers={'Authorization': f'Bearer {doctor_token}'})
     assert res.status_code == 403
-    assert res.get_json()['error']['code'] == 'forbidden'
+    assert res.json()['error']['code'] == 'forbidden'
 
 def test_book_appointment_invalid_doctor(client, patient_token):
     res = client.post('/api/appointments', json={
@@ -72,14 +72,14 @@ def test_book_appointment_validation_error(client, patient_token):
         'reason': ''
     }, headers={'Authorization': f'Bearer {patient_token}'})
     assert res.status_code == 422
-    assert res.get_json()['error']['code'] == 'validation_failed'
+    assert res.json()['error']['code'] == 'validation_failed'
 
 # ----------------- FUNCTION 6: View My Appointments -----------------
 
 def test_patient_view_my_appointments(client, patient_token):
     res = client.get('/api/my-appointments', headers={'Authorization': f'Bearer {patient_token}'})
     assert res.status_code == 200
-    appts = res.get_json()
+    appts = res.json()
     assert isinstance(appts, list)
     # Check joined fields
     if len(appts) > 0:
@@ -101,12 +101,12 @@ def test_cancel_appointment_owner_success(client, patient_token):
         'time': '09:00',
         'reason': 'Cancel test'
     }, headers={'Authorization': f'Bearer {patient_token}'})
-    appt_id = res_book.get_json()['appointment']['id']
+    appt_id = res_book.json()['appointment']['id']
 
     # Cancel own appointment
     res_cancel = client.delete(f'/api/appointments/{appt_id}', headers={'Authorization': f'Bearer {patient_token}'})
     assert res_cancel.status_code == 204
-    assert res_cancel.data == b''
+    assert res_cancel.content == b''
 
 def test_cancel_foreign_appointment_forbidden(client, patient_token, patient2_token):
     # Patient 1 books
@@ -116,12 +116,12 @@ def test_cancel_foreign_appointment_forbidden(client, patient_token, patient2_to
         'time': '09:30',
         'reason': 'Patient 1 appointment'
     }, headers={'Authorization': f'Bearer {patient_token}'})
-    appt_id = res_book.get_json()['appointment']['id']
+    appt_id = res_book.json()['appointment']['id']
 
     # Patient 2 attempts to cancel Patient 1's appointment -> 403
     res_cancel = client.delete(f'/api/appointments/{appt_id}', headers={'Authorization': f'Bearer {patient2_token}'})
     assert res_cancel.status_code == 403
-    assert res_cancel.get_json()['error']['code'] == 'forbidden'
+    assert res_cancel.json()['error']['code'] == 'forbidden'
 
 def test_cancel_nonexistent_appointment(client, patient_token):
     res = client.delete('/api/appointments/99999', headers={'Authorization': f'Bearer {patient_token}'})
@@ -133,7 +133,7 @@ def test_cancel_confirmed_appointment_rejected(client, patient_token, doctor_tok
         'doctor_id': 1, 'date': '2029-12-05', 'time': '10:00', 'reason': 'Test huỷ lịch đã xác nhận'
     }, headers={'Authorization': f'Bearer {patient_token}'})
     assert res_book.status_code == 201
-    appt_id = res_book.get_json()['appointment']['id']
+    appt_id = res_book.json()['appointment']['id']
 
     # Bác sĩ xác nhận
     res_confirm = client.put(f'/api/doctor/appointments/{appt_id}', json={'status': 'CONFIRMED'},
@@ -144,14 +144,14 @@ def test_cancel_confirmed_appointment_rejected(client, patient_token, doctor_tok
     res_cancel = client.delete(f'/api/appointments/{appt_id}',
                                headers={'Authorization': f'Bearer {patient_token}'})
     assert res_cancel.status_code == 422
-    assert res_cancel.get_json()['error']['code'] == 'validation_failed'
+    assert res_cancel.json()['error']['code'] == 'validation_failed'
 
 # ----------------- FUNCTION 8: Doctor View Appointments -----------------
 
 def test_doctor_view_appointments(client, doctor_token):
     res = client.get('/api/doctor/appointments', headers={'Authorization': f'Bearer {doctor_token}'})
     assert res.status_code == 200
-    appts = res.get_json()
+    appts = res.json()
     assert isinstance(appts, list)
 
 def test_non_doctor_blocked_from_doctor_dashboard(client, patient_token):
@@ -166,7 +166,7 @@ def test_doctor_update_status_success(client, doctor_token):
         'status': 'COMPLETED'
     }, headers={'Authorization': f'Bearer {doctor_token}'})
     assert res.status_code == 200
-    data = res.get_json()
+    data = res.json()
     assert data['appointment']['status'] == 'COMPLETED'
 
 def test_doctor_update_status_invalid(client, doctor_token):
@@ -174,9 +174,9 @@ def test_doctor_update_status_invalid(client, doctor_token):
         'status': 'UNKNOWN_STATUS'
     }, headers={'Authorization': f'Bearer {doctor_token}'})
     assert res.status_code == 422
-    assert res.get_json()['error']['code'] == 'validation_failed'
+    assert res.json()['error']['code'] == 'validation_failed'
 
-def test_doctor_confirm_then_complete_workflow(app, client, doctor_token, patient_token):
+def test_doctor_confirm_then_complete_workflow(db, client, doctor_token, patient_token):
     # 1. Patient creates a new PENDING appointment with Doctor 1
     res_book = client.post('/api/appointments', json={
         'doctor_id': 1,
@@ -185,28 +185,28 @@ def test_doctor_confirm_then_complete_workflow(app, client, doctor_token, patien
         'reason': 'Khám tai mũi họng'
     }, headers={'Authorization': f'Bearer {patient_token}'})
     assert res_book.status_code == 201
-    appt_id = res_book.get_json()['appointment']['id']
+    appt_id = res_book.json()['appointment']['id']
 
     # 2. Doctor attempts to directly COMPLETE without CONFIRMING -> 422
     res_direct_complete = client.put(f'/api/doctor/appointments/{appt_id}', json={
         'status': 'COMPLETED'
     }, headers={'Authorization': f'Bearer {doctor_token}'})
     assert res_direct_complete.status_code == 422
-    assert res_direct_complete.get_json()['error']['code'] == 'validation_failed'
+    assert res_direct_complete.json()['error']['code'] == 'validation_failed'
 
     # 3. Doctor CONFIRMS the appointment -> 200 OK
     res_confirm = client.put(f'/api/doctor/appointments/{appt_id}', json={
         'status': 'CONFIRMED'
     }, headers={'Authorization': f'Bearer {doctor_token}'})
     assert res_confirm.status_code == 200
-    assert res_confirm.get_json()['appointment']['status'] == 'CONFIRMED'
+    assert res_confirm.json()['appointment']['status'] == 'CONFIRMED'
 
     # 4. Doctor attempts to CANCEL confirmed appointment -> 422 (Not allowed per business rule)
     res_cancel_confirmed = client.put(f'/api/doctor/appointments/{appt_id}', json={
         'status': 'CANCELLED'
     }, headers={'Authorization': f'Bearer {doctor_token}'})
     assert res_cancel_confirmed.status_code == 422
-    assert res_cancel_confirmed.get_json()['error']['code'] == 'validation_failed'
+    assert res_cancel_confirmed.json()['error']['code'] == 'validation_failed'
 
     # 4b. Hoàn thành trước giờ khám -> 422
     res_early_complete = client.put(f'/api/doctor/appointments/{appt_id}', json={
@@ -215,16 +215,14 @@ def test_doctor_confirm_then_complete_workflow(app, client, doctor_token, patien
     assert res_early_complete.status_code == 422
 
     # Giả lập đã đến/qua giờ khám (đẩy lịch về quá khứ trực tiếp trong DB)
-    from app.database import execute_db
-    with app.app_context():
-        execute_db("UPDATE appointments SET date = '2020-01-01' WHERE id = ?", (appt_id,))
+    execute_db(db, "UPDATE appointments SET date = '2020-01-01' WHERE id = ?", (appt_id,))
 
     # 5. Doctor completes the examination -> 200 OK
     res_complete = client.put(f'/api/doctor/appointments/{appt_id}', json={
         'status': 'COMPLETED'
     }, headers={'Authorization': f'Bearer {doctor_token}'})
     assert res_complete.status_code == 200
-    assert res_complete.get_json()['appointment']['status'] == 'COMPLETED'
+    assert res_complete.json()['appointment']['status'] == 'COMPLETED'
 
 def test_doctor_update_other_doctor_appointment_forbidden(client, doctor2_token):
     # Appointment id 1 is with Doctor 1 (BS. An), Doctor 2 (BS. Mai) tries to edit it -> 403
@@ -256,7 +254,7 @@ def test_admin_add_and_delete_doctor(client, admin_token):
         'description': 'Bác sĩ chuyên khoa Nhi'
     }, headers={'Authorization': f'Bearer {admin_token}'})
     assert res_create.status_code == 201
-    doc_data = res_create.get_json()['doctor']
+    doc_data = res_create.json()['doctor']
     doc_id = doc_data['id']
     assert doc_data['full_name'] == 'BS. CKI Trần Hoàng Yến'
 
@@ -267,7 +265,7 @@ def test_admin_add_and_delete_doctor(client, admin_token):
     # 3. Admin deletes the doctor
     res_del = client.delete(f'/api/admin/doctors/{doc_id}', headers={'Authorization': f'Bearer {admin_token}'})
     assert res_del.status_code == 204
-    assert res_del.data == b''
+    assert res_del.content == b''
 
     # 4. Verify doctor is gone
     res_check = client.get(f'/api/doctors/{doc_id}')
@@ -282,22 +280,20 @@ def test_admin_add_doctor_duplicate_email(client, admin_token):
         'specialty_id': 1
     }, headers={'Authorization': f'Bearer {admin_token}'})
     assert res.status_code == 409
-    assert res.get_json()['error']['code'] == 'email_exists'
+    assert res.json()['error']['code'] == 'email_exists'
 
-def test_delete_doctor_with_payment_is_blocked(client, app, admin_token, patient_token):
+def test_delete_doctor_with_payment_is_blocked(client, db, admin_token, patient_token):
     res = client.post('/api/appointments',
                       json={'doctor_id': 3, 'date': '2030-01-15', 'time': '09:00'},
                       headers={'Authorization': f'Bearer {patient_token}'})
-    appt_id = res.get_json()['appointment']['id']
+    appt_id = res.json()['appointment']['id']
 
-    with app.app_context():
-        execute_db("""INSERT INTO payment_transactions
-                      (appointment_id, sepay_transaction_id, amount, transfer_type)
-                      VALUES (?, 'TX-RESTRICT-1', 50000, 'in')""", (appt_id,))
+    execute_db(db, """INSERT INTO payment_transactions
+                   (appointment_id, provider_transaction_id, amount)
+                   VALUES (?, 'TX-RESTRICT-1', 50000)""", (appt_id,))
 
     res = client.delete('/api/admin/doctors/3', headers={'Authorization': f'Bearer {admin_token}'})
     assert res.status_code == 409
 
-    with app.app_context():
-        assert query_db("SELECT id FROM payment_transactions WHERE sepay_transaction_id='TX-RESTRICT-1'", one=True)
+    assert query_db(db, "SELECT id FROM payment_transactions WHERE provider_transaction_id='TX-RESTRICT-1'", one=True)
 
