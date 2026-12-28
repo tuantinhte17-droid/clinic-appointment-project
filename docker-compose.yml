@@ -1,4 +1,9 @@
 
+# Cố định tên project: container + volume dữ liệu được tạo khi thư mục còn tên "clinic-f1".
+# Không có dòng này, compose lấy tên thư mục -> coi là project khác -> lỗi trùng tên container
+# (và nếu tạo được thì sẽ dùng volume mới, trống dữ liệu).
+name: clinic-f1
+
 services:
   postgres:
     image: postgres:16
